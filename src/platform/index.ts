@@ -15,9 +15,9 @@ export async function initPlatform(): Promise<Platform> {
     const { createDevBridgePlatform } = await import('./devbridge');
     current = createDevBridgePlatform();
   } else {
-    throw new Error(
-      'OJT AutoGen must run as the desktop application to access your local workspace folder. A plain browser cannot write to arbitrary folders.',
-    );
+    // Hosted web build: IndexedDB + a folder picked with the File System Access API.
+    const { createBrowserPlatform } = await import('./browser');
+    current = createBrowserPlatform();
   }
   return current;
 }

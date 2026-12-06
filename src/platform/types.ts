@@ -31,7 +31,7 @@ export interface SmtpConfig {
 }
 
 export interface Platform {
-  kind: 'tauri' | 'devbridge' | 'node';
+  kind: 'tauri' | 'devbridge' | 'node' | 'browser';
   /** Human readable description of how files are written, shown in the UI. */
   description: string;
 
@@ -94,6 +94,12 @@ export interface Platform {
     setAutostart?(enabled: boolean): Promise<boolean>;
     isAutostart?(): Promise<boolean>;
     setCloseToTray?(enabled: boolean): Promise<void>;
+  };
+
+  /** Web version only: picked folders lose permission on reload and must be reconnected by a click. */
+  access?: {
+    pending(): Promise<string[]>;
+    reconnect(): Promise<boolean>;
   };
 
   http: {

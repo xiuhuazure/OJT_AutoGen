@@ -250,3 +250,19 @@ button.evidencecard:hover { border-color: var(--green); }
 .card textarea:focus, .modal textarea:focus, .card input:focus, .modal input:focus, .card select:focus { border-color: #69ae88; box-shadow: 0 0 0 3px #08774914; }
 .card .row > input.input, .card .row > select.input { width: auto; }
 fieldset:disabled textarea, textarea:disabled { background: #f7f9fb; color: #45526a; }
+
+/* web version: folder permission must be re-granted after a reload */
+.reconnectbar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  background: #fff4d6;
+  border-bottom: 1px solid #e8c766;
+  color: #5a4300;
+  font-size: 13px;
+}

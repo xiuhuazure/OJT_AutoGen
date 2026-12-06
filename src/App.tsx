@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useApp } from '@/state/store';
 import { useRoute } from '@/state/router';
 import { Shell } from '@/components/Shell';
@@ -56,6 +56,7 @@ export function App() {
   }
   return (
     <>
+      {phase === 'ready' && <ReconnectFolderBanner />}
       {body}
       <PathPromptHost />
       <div className="toasts" aria-live="polite">
@@ -64,5 +65,43 @@ export function App() {
         ))}
       </div>
     </>
+  );
+}
+
+/**
+ * Web version: a browser forgets folder permission when the page reloads, and
+ * only a click can grant it again. Until then, workspace writes fail clearly.
+ */
+function ReconnectFolderBanner() {
+  const platform = useApp((st) => st.platform);
+  const rev = useApp((st) => st.rev);
+  const [pending, setPending] = useState<string[]>([]);
+  useEffect(() => {
+    if (!platform?.access) return;
+    let live = true;
+    void platform.access.pending().then((p) => live && setPending(p)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [platform, rev]);
+  if (!platform?.access || !pending.length) return null;
+  return (
+    <div className="reconnectbar" role="alert">
+      <span>Your browser needs permission again to save into <b>{pending.join(', ')}</b>.</span>
+      <button
+        className="btn small primary"
+        onClick={async () => {
+          const ok = await platform.access!.reconnect();
+          const st = useApp.getState();
+          if (ok) {
+            st.toast('Folder reconnected.', 'success');
+            void st.s?.ws.writeManifest().catch(() => undefined);
+          } else st.toast('Permission was not granted. Documents cannot be saved until you reconnect.', 'error');
+          st.bump();
+        }}
+      >
+        Reconnect folder
+      </button>
+    </div>
   );
 }
