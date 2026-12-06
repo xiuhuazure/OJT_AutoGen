@@ -1,0 +1,11 @@
+{
+  // Cloudflare Workers static-assets deployment of the web build (dist/).
+  // No server code: Cloudflare only serves the built files. public/_headers sets CSP and caching.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ojt-autogen",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}

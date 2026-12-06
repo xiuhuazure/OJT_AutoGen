@@ -65,7 +65,12 @@ keep them in browser storage and download a file when you open it. Optional AI d
 reminders need the desktop app, because a browser has no safe place to keep keys. Reminders fire
 only while the tab is open.
 
-To deploy with Cloudflare Pages Git integration, use these settings:
+**Cloudflare Workers** (recommended): `wrangler.jsonc` serves `dist/` as static assets. Deploy
+from your machine with `npx wrangler login`, then `npm run deploy:web`. Or connect the repository
+in the dashboard (Workers & Pages → Create → Import a repository), with build command
+`npm run build` and deploy command `npx wrangler deploy`.
+
+**Cloudflare Pages** Git integration works too, with these settings:
 
 | Setting | Value |
 |---|---|

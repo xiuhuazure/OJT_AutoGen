@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test --trace off",
+    "deploy:web": "npm run build && wrangler deploy",
     "test:web": "playwright test -c playwright.web.config.ts --trace off",
     "qa:documents": "KEEP_QA=1 vitest run tests/integration/week1.test.ts",
     "tauri": "tauri",
