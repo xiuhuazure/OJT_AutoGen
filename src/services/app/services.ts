@@ -10,6 +10,14 @@ import { WorkspaceService } from '@/services/filesystem/workspace';
 import { AIService } from '@/services/ai/provider';
 import { DailyService } from '@/services/daily/daily';
 import type { Platform } from '@/platform/types';
+import { WeeklyService } from '@/services/weekly/weekly';
+import { EvidenceService } from '@/services/evidence/evidence';
+import { PartAService } from '@/services/parta/parta';
+import { BackupService } from '@/services/backup/backup';
+import { ReminderScheduler } from '@/services/reminders/scheduler';
+import { ChecklistService } from '@/services/checklist/service';
+import { NarrativeReportService } from '@/services/final/narrative';
+import { FinalAuditService } from '@/services/final/audit';
 
 export type AppMode = 'real' | 'demo';
 
@@ -26,6 +34,14 @@ export interface AppServices {
   ws: WorkspaceService;
   ai: AIService;
   daily: DailyService;
+  weekly: WeeklyService;
+  evidence: EvidenceService;
+  partA: PartAService;
+  backup: BackupService;
+  reminders: ReminderScheduler;
+  checklist: ChecklistService;
+  /** final audit; also exposes narrative, portfolio, defense, completion */
+  final: FinalAuditService;
 }
 
 export async function openServices(platform: Platform, mode: AppMode, opts: { locateFile?: (f: string) => string; debounceMs?: number } = {}): Promise<AppServices> {
@@ -43,5 +59,15 @@ export async function openServices(platform: Platform, mode: AppMode, opts: { lo
   const ws = new WorkspaceService(repo, platform);
   const ai = new AIService(platform, () => repo.aiSettings());
   const daily = new DailyService(repo, ws, ai);
-  return { mode, platform, db, repo, ws, ai, daily };
+  const weekly = new WeeklyService(repo, ws);
+  const evidence = new EvidenceService(repo, ws);
+  const final = new FinalAuditService(repo, ws, new NarrativeReportService(repo, ws, ai));
+  return {
+    mode, platform, db, repo, ws, ai, daily, weekly, evidence,
+    partA: new PartAService(repo, ws),
+    backup: new BackupService(repo, ws, platform, file),
+    reminders: new ReminderScheduler(repo, platform, weekly, evidence),
+    checklist: new ChecklistService(repo, weekly, evidence),
+    final,
+  };
 }

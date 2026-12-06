@@ -1,0 +1,125 @@
+/**
+ * App state: the opened services bundle, the active mode (real records vs.
+ * the separate DEMO DATA database), a revision counter that re-renders views
+ * after any mutation, and toasts.
+ */
+import { create } from 'zustand';
+import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
+import { initPlatform } from '@/platform';
+import type { Platform } from '@/platform/types';
+import { openServices, type AppMode, type AppServices } from '@/services/app/services';
+import { setPdfEngine, browserPdfEngine } from '@/services/documents/render/pdf';
+
+export interface Toast {
+  id: number;
+  text: string;
+  kind: 'info' | 'success' | 'error';
+}
+
+interface AppState {
+  phase: 'booting' | 'error' | 'onboarding' | 'ready';
+  error: string | null;
+  platform: Platform | null;
+  s: AppServices | null;
+  rev: number;
+  toasts: Toast[];
+  boot: () => Promise<void>;
+  openMode: (mode: AppMode) => Promise<void>;
+  finishOnboarding: () => void;
+  bump: () => void;
+  toast: (text: string, kind?: Toast['kind']) => void;
+}
+
+const UI_STATE = 'ui_state.json';
+let toastId = 0;
+
+async function readUiState(p: Platform): Promise<{ mode: AppMode }> {
+  try {
+    const b = await p.appData.read(UI_STATE);
+    if (b) return JSON.parse(new TextDecoder().decode(b));
+  } catch {
+    /* first run */
+  }
+  return { mode: 'real' };
+}
+
+export const useApp = create<AppState>((set, get) => ({
+  phase: 'booting',
+  error: null,
+  platform: null,
+  s: null,
+  rev: 0,
+  toasts: [],
+
+  async boot() {
+    try {
+      const platform = await initPlatform();
+      setPdfEngine(await browserPdfEngine());
+      set({ platform });
+      const { mode } = await readUiState(platform);
+      await get().openMode(mode);
+    } catch (e) {
+      set({ phase: 'error', error: (e as Error).message });
+    }
+  },
+
+  async openMode(mode) {
+    const platform = get().platform!;
+    const prev = get().s;
+    if (prev) {
+      prev.reminders.stop();
+      await prev.db.flush();
+      prev.db.close();
+    }
+    const s = await openServices(platform, mode, { locateFile: () => wasmUrl });
+    await platform.appData.write(UI_STATE, new TextEncoder().encode(JSON.stringify({ mode })));
+    const ready = !!s.repo.profile() && !!s.repo.placement()?.start_date && !!s.ws.root();
+    set({ s, phase: ready ? 'ready' : 'onboarding', rev: get().rev + 1 });
+    if (ready) startBackground(s);
+  },
+
+  finishOnboarding() {
+    const s = get().s!;
+    set({ phase: 'ready', rev: get().rev + 1 });
+    startBackground(s);
+  },
+
+  bump() {
+    set({ rev: get().rev + 1 });
+  },
+
+  toast(text, kind = 'info') {
+    const id = ++toastId;
+    set({ toasts: [...get().toasts, { id, text, kind }] });
+    setTimeout(() => set({ toasts: get().toasts.filter((t) => t.id !== id) }), kind === 'error' ? 7000 : 3500);
+  },
+}));
+
+function startBackground(s: AppServices) {
+  s.reminders.onChange = () => useApp.getState().bump();
+  s.reminders.start(60_000);
+  // daily verified database backup, never blocking the UI
+  void s.backup.autoBackupIfDue().catch(() => undefined);
+  void s.ws.writeManifest().catch(() => undefined);
+}
+
+/** The opened services (only call inside the ready app). Subscribes to revisions. */
+export function useServices(): AppServices {
+  useApp((st) => st.rev);
+  return useApp.getState().s!;
+}
+
+/** Run a mutation: errors become toasts, success bumps the revision. */
+export async function act<T>(fn: () => T | Promise<T>, success?: string): Promise<T | undefined> {
+  const st = useApp.getState();
+  try {
+    const r = await fn();
+    st.bump();
+    if (success) st.toast(success, 'success');
+    return r;
+  } catch (e) {
+    st.toast((e as Error).message || String(e), 'error');
+    st.bump();
+    return undefined;
+  }
+}

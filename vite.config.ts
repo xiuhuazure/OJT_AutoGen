@@ -23,7 +23,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 6000,
     sourcemap: false,
   },
-  optimizeDeps: { exclude: ['sql.js'] },
+  optimizeDeps: { include: ['sql.js'] },
   test: {
     environment: 'node',
     include: ['tests/unit/**/*.test.ts', 'tests/integration/**/*.test.ts'],

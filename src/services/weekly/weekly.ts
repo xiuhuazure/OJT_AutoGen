@@ -8,7 +8,8 @@ import { nowIso } from '@/services/db/sqlite';
 import type { WorkspaceService } from '@/services/filesystem/workspace';
 import { weekFolder } from '@/services/filesystem/workspace';
 import { buildContext } from '@/services/app/context';
-import { hoursSummary, reportingDays } from '@/services/schedule/engine';
+import { hoursSummary, reportingDays, weekNumberFor } from '@/services/schedule/engine';
+import { renderPdf } from '@/services/documents/render/pdf';
 import { endOfMonth, formatMonthYear, formatRange, startOfMonth, type ISODate } from '@/services/time/dates';
 import { roundHours, formatHours } from '@/services/time/hours';
 import { buildAccomplishmentDraft, buildDigest as buildDigestContent, synthesizeWeek, type AccomplishmentContent, type DigestContent, type JournalReflection, type WeekData } from '@/services/narrative/weekly';
@@ -300,6 +301,31 @@ export class WeeklyService {
 
   private get db() {
     return this.repo.db;
+  }
+
+  /** Render one weekly document to PDF bytes for on-screen preview (nothing is written). */
+  async preview(week: number, which: WeeklyDocType): Promise<Uint8Array> {
+    const data = this.data(week);
+    const drafts = this.drafts(week);
+    const c = await this.docContextWithLogo();
+    const figs = which === 'journal' || which === 'digest' ? await this.journalFigures(data) : [];
+    const doc =
+      which === 'journal' ? buildWeeklyJournal(c, data, drafts.reflection, figs)
+      : which === 'digest' ? buildDigest(c, data, drafts.digest, figs[0] ?? null)
+      : which === 'dtr' ? buildDtr(c, this.dtrPeriodForWeek(data))
+      : buildAccomplishmentReport(c, data, drafts.accomplishment);
+    return renderPdf(doc);
+  }
+
+  /** Weeks from the OJT start to the latest of today / last record / projected end. */
+  weekNumbers(): number[] {
+    const ctx = buildContext(this.repo);
+    const start = ctx.placement?.start_date;
+    if (!start) return [];
+    const all = this.repo.allAttendance();
+    const last = [ctx.today, all[all.length - 1]?.date ?? start, ctx.placement?.expected_end_date ?? start].sort().pop()!;
+    const n = weekNumberFor(last < start ? start : last, start) ?? 1;
+    return Array.from({ length: Math.max(1, n) }, (_, i) => i + 1);
   }
 
   async exportMonthlyDtr(monthDate: ISODate): Promise<ExportResult> {
