@@ -149,7 +149,11 @@ export class Db {
     return b;
   }
 
+  /** Stops persistence (pending debounced writes are dropped) and closes the database. */
   close() {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.persistFn = null;
     this.raw.close();
   }
 }

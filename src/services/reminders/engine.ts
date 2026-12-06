@@ -86,6 +86,14 @@ export function activeSnooze(history: HistoryEntry[], key: string, nowIso: strin
   return null;
 }
 
+/** The latest event for this reminder is a snooze that has now ended: show it once more. */
+export function snoozeEnded(history: HistoryEntry[], key: string, nowIso: string): boolean {
+  const latest = history
+    .filter((h) => h.dedup_key === key && h.channel !== 'email' && (h.state === 'snoozed' || DELIVERED.has(h.state)))
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
+  return latest?.state === 'snoozed' && !!latest.snooze_until && latest.snooze_until <= nowIso;
+}
+
 function minutesOf(t: string | null | undefined, fallback: number): number {
   const m = parseTime(t ?? '');
   return m == null || Number.isNaN(m) ? fallback : m;
@@ -202,9 +210,9 @@ export function evaluateReminders(input: ReminderInput): ReminderDecision[] {
     if (c.relatedDate === now.date && now.minutes < dueMinutes) { skip('not_yet_due'); continue; }
     if (c.relatedDate > now.date) { skip('not_yet_due'); continue; }
     if (inQuietHours(quiet, now.minutes)) { skip('quiet_hours'); continue; }
-    if (alreadyDelivered(history, c.dedupKey)) { skip('duplicate'); continue; }
     const snoozed = activeSnooze(history, c.dedupKey, now.iso);
     if (snoozed) { skip(`snoozed_until:${snoozed}`); continue; }
+    if (alreadyDelivered(history, c.dedupKey) && !snoozeEnded(history, c.dedupKey, now.iso)) { skip('duplicate'); continue; }
     if (requires && !alreadyDelivered(history, requires)) { skip('initial_not_sent'); continue; }
     const channels: ReminderDecision['channels'] = ['in_app'];
     if (setting.desktop && input.desktopAvailable) channels.push('desktop');
