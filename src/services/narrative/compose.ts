@@ -11,7 +11,7 @@
  */
 import { properNounSet } from './lexicon';
 import {
-  capitalize, contentWords, decapitalize, ensurePeriod, joinList, overlapRatio, splitParagraphs, splitSentences,
+  capitalize, contentWords, decapitalize, ensurePeriod, joinList, overlapRatio, splitLines, splitParagraphs, splitSentences,
   stripTrailingPeriod, toFirstPersonClause, uniqueCaseInsensitive, wordCount,
 } from './text';
 
@@ -101,12 +101,16 @@ function asClause(text: string): string {
   return decapitalize(stripTrailingPeriod(text.trim()));
 }
 
+/** Sentences of a note; bulleted or numbered lines become separate sentences (markers removed). */
+export function noteSentences(note: string): string[] {
+  return splitParagraphs(note).flatMap((p) => (/^\s*(?:[-*•▪◦]|\d+[.)])\s+/m.test(p) ? splitLines(p).flatMap((l) => splitSentences(l)) : splitSentences(p)));
+}
+
 export function composeDailyNarrative(input: ComposeInput): ComposeResult {
   const flags: string[] = [];
   const pn = properNounSet(input.facts.flatMap((f) => f.tools.split(',')));
   const note = input.note.trim();
-  const sentences = splitParagraphs(note)
-    .flatMap((p) => splitSentences(p))
+  const sentences = noteSentences(note)
     .map((s) => normalizeSentence(s, pn))
     .filter((s) => wordCount(s) > 0);
 
@@ -115,9 +119,16 @@ export function composeDailyNarrative(input: ComposeInput): ComposeResult {
   const challenge: string[] = [];
   const learning: string[] = [];
   const toolSentences: string[] = [];
+  // Keep the student's chronology: sentences before the first problem stay in the
+  // first paragraph; from the first problem onward they form the second paragraph.
+  let inChallenge = false;
   for (const s of sentences) {
     if (LEARN_RE.test(s) && !PROBLEM_RE.test(s)) learning.push(s);
-    else if (PROBLEM_RE.test(s) || SOLUTION_RE.test(s)) challenge.push(s);
+    else if (PROBLEM_RE.test(s) && !inChallenge) {
+      inChallenge = true;
+      challenge.push(s);
+    } else if (inChallenge) challenge.push(s);
+    else if (SOLUTION_RE.test(s) && !actions.length) challenge.push(s);
     else if (TOOLS_ONLY_RE.test(s)) toolSentences.push(s);
     else actions.push(s);
   }
@@ -217,7 +228,7 @@ export function rewriteOffline(action: RewriteAction, current: string, input: Co
   if (action === 'restore') {
     const pn = properNounSet();
     const text = splitParagraphs(input.note)
-      .map((p) => splitSentences(p).map((s) => normalizeSentence(s, pn)).join(' '))
+      .map((p) => noteSentences(p).map((s) => normalizeSentence(s, pn)).join(' '))
       .join('\n\n');
     return { text, changed: text !== current, note: 'Restored your original wording (with only capitalization and punctuation normalized).' };
   }

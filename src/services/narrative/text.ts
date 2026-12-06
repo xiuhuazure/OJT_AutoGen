@@ -66,6 +66,7 @@ export function decapitalize(s: string, properNouns: Set<string> = new Set()): s
   const t = s.trim();
   if (!t) return t;
   const firstWord = t.split(/[\s,]/)[0];
+  if (/^I(['’](m|ve|d|ll))?$/.test(firstWord)) return t; // the pronoun "I" is always capitalized
   if (/^[A-Z0-9]{2,}/.test(firstWord) || properNouns.has(firstWord.toLowerCase()) || /[A-Z].*[A-Z]/.test(firstWord.slice(1))) return t;
   return t[0].toLowerCase() + t.slice(1);
 }

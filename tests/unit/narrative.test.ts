@@ -124,3 +124,13 @@ describe('quality checks', () => {
     expect(unsupportedTerms('I met with Mr. Santos about the Jenkins pipeline.', 'I worked on the pipeline.')).toEqual(expect.arrayContaining(['Santos', 'Jenkins']));
   });
 });
+
+describe('bulleted notes', () => {
+  it('turn into first-person prose without bullet markers', () => {
+    const note = '- Added input validation to the contact form using React.\n- Reviewed pull requests with the team in GitHub.';
+    const r = composeDailyNarrative({ note, facts: [], detail: 'standard' });
+    expect(r.narrative).not.toMatch(/^\s*-/m);
+    expect(r.narrative).toMatch(/^I added input validation/);
+    expect(r.narrative).toMatch(/I reviewed pull requests/);
+  });
+});
