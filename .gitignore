@@ -1,0 +1,10 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+.devbridge-data/
+test-results/
+playwright-report/
+*.log
+.env
+.env.*
