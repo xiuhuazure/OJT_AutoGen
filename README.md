@@ -57,6 +57,29 @@ and SMTP are unavailable in this mode:
 npm run dev
 ```
 
+## Web version (Cloudflare Pages)
+
+The same app also runs as a website. Nothing is uploaded: the database is kept in the browser
+(IndexedDB). In Chrome and Edge, documents are saved to a folder the student picks. Other browsers
+keep them in browser storage and download a file when you open it. Optional AI drafting and email
+reminders need the desktop app, because a browser has no safe place to keep keys. Reminders fire
+only while the tab is open.
+
+To deploy with Cloudflare Pages Git integration, use these settings:
+
+| Setting | Value |
+|---|---|
+| Framework preset | None (or Vite) |
+| Build command | `npm run build` |
+| Build output directory | `dist` |
+| Node version | from `.node-version` (22) |
+
+`public/_headers` sets the Content-Security-Policy and caching. Test the built site with:
+
+```bash
+npm run test:web
+```
+
 ## Tests and checks
 
 ```bash
