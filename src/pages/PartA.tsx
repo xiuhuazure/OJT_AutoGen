@@ -26,7 +26,7 @@ export function PartAPage() {
   return (
     <div>
       <PageHead eyebrow="Before deployment" title="Part A · Pre-deployment requirements" sub="Upload your actual official documents and record their status as your school processes them. Nothing here is generated.">
-        <button className="btn" onClick={() => act(() => s.ws.open('01_Part_A_Pre_Deployment'))}><FolderOpen size={14} /> Open folder</button>
+        <button className="btn" onClick={() => act(() => s.ws.open('01_Pre_Deployment_Documents'))}><FolderOpen size={14} /> Open folder</button>
       </PageHead>
       <div className="grid g21">
         <Card title="Requirements" right={<Pill tone={st.cleared ? 'green' : 'amber'}>{st.verified}/{st.total} verified</Pill>}>

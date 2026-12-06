@@ -1,0 +1,91 @@
+# OJT AutoGen
+
+A local-first desktop app that turns a student's **daily OJT notes** into formal, consistently
+formatted academic records: Daily Time Record (DTR), daily and weekly training journals, weekly
+accomplishment reports, workplace evidence reports, the final Narrative Report, practicum portfolio,
+defense presentation, and a final submission package. Everything is kept in a workspace folder on
+the student's own computer.
+
+The daily workflow is built to take a few minutes:
+
+1. **Today** shows what is due, with a quick-entry box.
+2. **Daily Journal**: confirm attendance (prefilled from your schedule), write informal notes,
+   *Organize into journal*, review the first-person narrative, and *Confirm day*.
+3. **Journal & Reports → Close week & export** produces every weekly document as a new version
+   (`_v001`, `_v002`…). Earlier versions are never overwritten.
+
+Holidays, leave, and closures are **calendar blocks**. They change the expected workdays and
+silence reminders, but they never add hours. Signatures, attendance, supervisor feedback,
+company facts, and personal reflections are never invented.
+
+## Stack
+
+| Layer | Technology |
+|---|---|
+| Desktop shell | Tauri 2 (Rust): validated workspace commands, OS keychain (`keyring`), SMTP (`lettre`), tray, autostart, notifications |
+| UI | React 19 + TypeScript + Vite, zustand state, hash router |
+| Database | SQLite (sql.js / WASM), persisted atomically as one file in the app-data folder |
+| Documents | One `AcademicDocument` model rendered to DOCX (`docx`) and PDF (`pdfmake`); DTR also XLSX (`exceljs`); defense PPTX (`pptxgenjs`); ZIP (`jszip`) |
+| Optional AI | Anthropic SDK or any OpenAI-compatible endpoint. Off by default; requires consent; every output is a draft |
+| Tests | Vitest (unit + integration with real files), Playwright E2E, `cargo test` |
+
+## Getting started
+
+Prerequisites: Node 20+, and for the desktop app, Rust stable plus the
+[Tauri 2 system prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+```bash
+npm install
+```
+
+Run the full desktop app (development):
+
+```bash
+npm run desktop:dev
+```
+
+Build installers (`.msi`/`.exe`, `.dmg`/`.app`, `.deb`/`.AppImage`/`.rpm`):
+
+```bash
+npm run desktop:build
+```
+
+Run in a normal browser without Rust. The Vite **dev bridge** writes real files to disk; secrets
+and SMTP are unavailable in this mode:
+
+```bash
+npm run dev
+```
+
+## Tests and checks
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm test
+```
+
+```bash
+npm run test:e2e
+```
+
+```bash
+cd src-tauri && cargo test
+```
+
+`npm run qa:documents` runs the Week 1 acceptance suite and keeps the generated workspace (it
+prints `QA_DIR=…`) so you can inspect the DOCX, PDF, and XLSX output.
+
+## DEMO DATA
+
+On first run, choose **Explore with DEMO DATA**. Demo mode has its own database
+(`ojt_autogen_DEMO.sqlite`) and its own `…_DEMO` workspace. A striped banner shows on every
+screen. The sample is Week 1 (December 14–18, 2026): 40.0 of 500 hours, 460 remaining, 8%.
+Select **Return to my records** to leave demo mode.
+
+## Documentation
+
+See [`docs/`](docs/). Start with the [User Guide](docs/USER_GUIDE.md), the
+[Architecture](docs/ARCHITECTURE.md), and the [Test Plan](docs/TEST_PLAN.md).
