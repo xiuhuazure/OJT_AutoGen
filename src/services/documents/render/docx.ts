@@ -4,7 +4,7 @@
  * lines and a "Page X of Y" footer.
  */
 import {
-  AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LineRuleType, Packer, PageNumber,
+  AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, LevelFormat, LineRuleType, Packer, PageNumber, TableOfContents,
   PageOrientation, Paragraph, ShadingType, Table, TableCell, TableLayoutType, TableRow, TextRun, VerticalAlign, WidthType,
   type IParagraphOptions, type ParagraphChild,
 } from 'docx';
@@ -42,7 +42,8 @@ export async function renderDocx(doc: AcademicDocument): Promise<Uint8Array> {
   const align = (a?: string) =>
     a === 'center' ? AlignmentType.CENTER : a === 'right' ? AlignmentType.RIGHT : a === 'justify' ? AlignmentType.JUSTIFIED : AlignmentType.LEFT;
 
-  const children: Array<Paragraph | Table> = [];
+  const children: Array<Paragraph | Table | TableOfContents> = [];
+  const hasToc = doc.blocks.some((b) => b.t === 'toc');
   const para = (o: IParagraphOptions) => children.push(new Paragraph(o));
 
   for (const b of doc.blocks) renderBlock(b);
@@ -55,7 +56,8 @@ export async function renderDocx(doc: AcademicDocument): Promise<Uint8Array> {
         break;
       case 'heading':
         para({
-          heading: b.level === 1 ? HeadingLevel.HEADING_1 : b.level === 2 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3,
+          // only headings meant for the table of contents use Word heading styles 1-2
+          heading: hasToc && !b.toc ? undefined : b.level === 1 ? HeadingLevel.HEADING_1 : b.level === 2 ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_3,
           keepNext: true,
           keepLines: true,
           pageBreakBefore: b.pageBreakBefore,
@@ -165,6 +167,10 @@ export async function renderDocx(doc: AcademicDocument): Promise<Uint8Array> {
         );
         break;
       }
+      case 'toc':
+        para({ alignment: AlignmentType.CENTER, spacing: { after: 240 }, children: runs(b.title, { bold: true, size: size + 2, color: accent }) });
+        children.push(new TableOfContents(b.title, { hyperlink: true, headingStyleRange: '1-2' }));
+        break;
       case 'pagebreak':
         para({ pageBreakBefore: true, children: [] });
         break;
@@ -217,6 +223,8 @@ export async function renderDocx(doc: AcademicDocument): Promise<Uint8Array> {
 
   const d = new Document({
     title: doc.meta.title,
+    // Word fills in the table of contents (with page numbers) when the file is opened
+    features: hasToc ? { updateFields: true } : undefined,
     subject: doc.meta.subject,
     creator: doc.meta.author ?? 'OJT AutoGen',
     styles: {

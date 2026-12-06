@@ -30,7 +30,7 @@ export interface JournalFigure {
   evidenceId: string;
 }
 
-function headerLines(c: DocContext): string[] {
+export function headerLines(c: DocContext): string[] {
   const lines = c.format.institutionHeader.split('\n').map((l) => l.trim()).filter(Boolean);
   return lines.length ? lines : [c.profile.institution];
 }
@@ -52,7 +52,7 @@ function dayHeading(d: WeekDay): string {
   return `${label} – ${formatLong(d.date)}`;
 }
 
-function supervisorRole(p: Placement): string {
+export function supervisorRole(p: Placement): string {
   return p.supervisor_designation || 'Training Supervisor';
 }
 

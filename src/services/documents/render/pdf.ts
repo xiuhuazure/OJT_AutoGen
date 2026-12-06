@@ -85,6 +85,7 @@ export function buildPdfDefinition(doc: AcademicDocument): Record<string, unknow
             margin: [0, b.level === 1 ? 12 : 9, 0, 5],
             headlineLevel: 1,
             pageBreak: b.pageBreakBefore ? 'before' : undefined,
+            ...(b.toc ? { tocItem: true, tocMargin: [b.level === 1 ? 0 : 18, 2, 0, 2], tocStyle: { bold: b.level === 1, color: '#111111' } } : {}),
           },
         ];
       case 'para':
@@ -184,6 +185,8 @@ export function buildPdfDefinition(doc: AcademicDocument): Record<string, unknow
             margin: [0, 18, 0, 6],
           },
         ];
+      case 'toc':
+        return [{ toc: { title: { text: winAnsi(b.title), bold: true, fontSize: f.bodySize + 2, color: accent, alignment: 'center', margin: [0, 0, 0, 14] }, numberStyle: { bold: false } } }];
       case 'pagebreak':
         return [{ text: '', pageBreak: 'after' }];
       case 'spacer':

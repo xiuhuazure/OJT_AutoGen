@@ -26,7 +26,10 @@ export type Cell = Inline | { content: Inline; bold?: boolean; align?: 'left' | 
 
 export type Block =
   | { t: 'title'; text: string; subtitle?: string }
-  | { t: 'heading'; level: 1 | 2 | 3; text: string; pageBreakBefore?: boolean }
+  /** `toc: true` lists the heading in the table of contents */
+  | { t: 'heading'; level: 1 | 2 | 3; text: string; pageBreakBefore?: boolean; toc?: boolean }
+  /** automatic table of contents (Word TOC field / PDF with page numbers) built from headings marked `toc` */
+  | { t: 'toc'; title: string }
   | { t: 'para'; content: Inline; indent?: boolean; align?: 'justify' | 'left' | 'center' | 'right'; size?: number; italic?: boolean; spaceAfter?: number }
   /** a bold field label followed by paragraph(s) of body text (used by the journal's six daily fields) */
   | { t: 'field'; label: string; paragraphs: string[]; emptyText?: string }
