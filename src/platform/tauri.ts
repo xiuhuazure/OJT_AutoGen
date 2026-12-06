@@ -31,8 +31,10 @@ export async function createTauriPlatform(): Promise<Platform> {
     appData: {
       dir: () => invoke<string>('app_data_dir'),
       read: async (name) => {
+        // Rust returns an empty body when the file does not exist (a valid file is never empty).
         const r = await invoke<ArrayBuffer | null>('app_data_read', { name });
-        return r == null ? null : toBytes(r);
+        const b = r == null ? null : toBytes(r);
+        return b && b.length ? b : null;
       },
       write: async (name, bytes) => {
         await raw('app_data_write', { name }, bytes);
@@ -51,28 +53,16 @@ export async function createTauriPlatform(): Promise<Platform> {
       cleanupTemp: (root) => invoke('ws_cleanup_temp', { root }),
       joinAbs: (root, rel) => [root.replace(/[\\/]+$/, ''), ...rel.split('/')].join(sep),
     },
+    // Dialogs and the opener run in Rust so that a folder becomes usable only
+    // after the student picks (or explicitly confirms) it in a native dialog.
     dialog: {
-      pickFolder: async (title) => {
-        const { open } = await import('@tauri-apps/plugin-dialog');
-        const r = await open({ directory: true, multiple: false, title });
-        return typeof r === 'string' ? r : null;
-      },
-      pickFile: async (title, extensions) => {
-        const { open } = await import('@tauri-apps/plugin-dialog');
-        const r = await open({ directory: false, multiple: false, title, filters: [{ name: 'Backup', extensions }] });
-        return typeof r === 'string' ? r : null;
-      },
+      pickFolder: (title) => invoke<string | null>('pick_folder', { title }),
+      pickFile: (title, extensions) => invoke<string | null>('pick_file', { title, extensions }),
       readExternal: async (absPath) => toBytes(await invoke('read_external_file', { path: absPath })),
     },
     opener: {
-      open: async (p) => {
-        const { openPath } = await import('@tauri-apps/plugin-opener');
-        await openPath(p);
-      },
-      reveal: async (p) => {
-        const { revealItemInDir } = await import('@tauri-apps/plugin-opener');
-        await revealItemInDir(p);
-      },
+      open: (p) => invoke('open_path', { path: p }),
+      reveal: (p) => invoke('reveal_path', { path: p }),
     },
     notify: {
       available: async () => true,
