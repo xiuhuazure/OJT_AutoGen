@@ -129,3 +129,25 @@ describe('Week 1 acceptance', () => {
     expect(rec.changed).toEqual([]);
   });
 });
+
+describe('weekly closing and sign-off', () => {
+  it('closes the week in one action and tracks sign-off states allowed by the schema', async () => {
+    const r = await weekly.closeWeek(1);
+    expect(r.ok).toBe(true);
+    expect(s.repo.weeklyPeriod(1)!.workflow_status).toBe('student_review');
+    weekly.setSignoff(1, 'submitted_at', true);
+    expect(s.repo.weeklyPeriod(1)!.workflow_status).toBe('ready_for_supervisor');
+    weekly.setSignoff(1, 'supervisor_signed_at', true);
+    expect(s.repo.weeklyPeriod(1)!.workflow_status).toBe('signed');
+    weekly.setSignoff(1, 'supervisor_signed_at', false);
+    weekly.setSignoff(1, 'submitted_at', false);
+    expect(s.repo.weeklyPeriod(1)!.workflow_status).toBe('student_review');
+  });
+
+  it('renders a weekly document preview without writing files', async () => {
+    const before = s.repo.documentVersions().length;
+    const pdf = await weekly.preview(1, 'dtr');
+    expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-');
+    expect(s.repo.documentVersions().length).toBe(before);
+  });
+});

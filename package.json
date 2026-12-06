@@ -12,7 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test --trace off",
-    "qa:documents": "vitest run tests/integration/week1.acceptance.test.ts && node scripts/render-qa.mjs",
+    "qa:documents": "KEEP_QA=1 vitest run tests/integration/week1.test.ts",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build"

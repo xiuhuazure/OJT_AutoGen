@@ -385,7 +385,7 @@ export class WeeklyService {
     this.data(week);
     this.db.run(`UPDATE weekly_periods SET ${field} = ?, updated_at = ? WHERE week_number = ?`, [value ? nowIso() : null, nowIso(), week]);
     const p = this.repo.weeklyPeriod(week)!;
-    const status = p.supervisor_signed_at ? 'signed' : p.submitted_at ? 'submitted' : p.student_reviewed_at ? 'reviewed' : 'generated';
+    const status = p.supervisor_signed_at ? 'signed' : p.submitted_at ? 'ready_for_supervisor' : p.student_reviewed_at ? 'student_review' : 'generated';
     this.db.run('UPDATE weekly_periods SET workflow_status = ? WHERE week_number = ?', [status, week]);
     this.repo.audit(`week_${field}`, 'weekly_period', String(week), { value });
   }

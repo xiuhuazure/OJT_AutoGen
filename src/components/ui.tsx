@@ -1,5 +1,5 @@
 /** Shared UI primitives in the mockup's visual language. */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import * as pdfjs from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { X, Check, Upload } from 'lucide-react';
@@ -54,10 +54,14 @@ export function Notice({ tone = '', children }: { tone?: '' | 'amber' | 'green' 
 }
 
 export function Field({ label, hint, children, className = '' }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
+  const autoId = useId();
+  // associate the label with a single form control so screen readers announce it
+  const control = isValidElement<{ id?: string }>(children) && typeof children.type === 'string' && ['input', 'select', 'textarea'].includes(children.type) ? children : null;
+  const id = control ? control.props.id ?? autoId : undefined;
   return (
     <div className={`field ${className}`}>
-      <label>{label}</label>
-      {children}
+      <label htmlFor={id}>{label}</label>
+      {control ? cloneElement(control, { id }) : children}
       {hint && <div className="hint">{hint}</div>}
     </div>
   );
