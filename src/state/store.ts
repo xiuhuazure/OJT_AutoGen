@@ -9,6 +9,7 @@ import { initPlatform } from '@/platform';
 import type { Platform } from '@/platform/types';
 import { openServices, type AppMode, type AppServices } from '@/services/app/services';
 import { setPdfEngine, browserPdfEngine } from '@/services/documents/render/pdf';
+import { appNow } from '@/services/app/context';
 
 export interface Toast {
   id: number;
@@ -68,6 +69,7 @@ export const useApp = create<AppState>((set, get) => ({
     const prev = get().s;
     if (prev) {
       prev.reminders.stop();
+      stopClock();
       await prev.db.flush();
       prev.db.close();
     }
@@ -95,7 +97,34 @@ export const useApp = create<AppState>((set, get) => ({
   },
 }));
 
+/**
+ * Pages read the time when they render. Re-render when the date or the part of
+ * the day changes (morning / afternoon / evening), so a page left open never
+ * shows yesterday or a stale greeting.
+ */
+let clockTimer: ReturnType<typeof setInterval> | null = null;
+function stopClock() {
+  if (clockTimer) clearInterval(clockTimer);
+  clockTimer = null;
+}
+function startClock(s: AppServices) {
+  stopClock();
+  const key = () => {
+    const n = appNow(s.repo);
+    return `${n.date}|${n.minutes < 12 * 60 ? 'am' : n.minutes < 18 * 60 ? 'pm' : 'eve'}`;
+  };
+  let last = key();
+  clockTimer = setInterval(() => {
+    const k = key();
+    if (k !== last) {
+      last = k;
+      useApp.getState().bump();
+    }
+  }, 30_000);
+}
+
 function startBackground(s: AppServices) {
+  startClock(s);
   s.reminders.onChange = () => useApp.getState().bump();
   s.reminders.start(60_000);
   // daily verified database backup, never blocking the UI
