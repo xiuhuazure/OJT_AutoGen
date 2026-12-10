@@ -127,9 +127,9 @@ export class FinalAuditService {
       const stale = weeks.filter((w) => status.get(w)![k].stale);
       add({ key, label, fix: '/reports', state: !weeks.length || missing.length ? 'missing' : stale.length ? 'warning' : 'ok', detail: !weeks.length ? 'No confirmed weeks yet.' : missing.length ? `Not generated for Week ${missing.join(', ')}.` : stale.length ? `Out of date for Week ${stale.join(', ')} (records changed after export).` : `All ${weeks.length} week(s) generated.` });
     };
-    docCheck('dtr', 'Weekly DTRs generated', 'dtr');
     docCheck('journals', 'Weekly Training Journals generated', 'journal');
-    docCheck('accomplishments', 'Weekly Accomplishment Reports generated', 'accomplishment');
+    const finalReport = this.repo.documentVersions().some((v) => v.doc_type === 'weekly_accomplishment_report' && v.scope_key === 'complete');
+    add({ key: 'accomplishments', label: 'Complete-period Accomplishment Report generated', fix: '/reports?tab=accomplishment', state: finalReport ? 'ok' : 'missing', detail: finalReport ? 'One complete-period report generated.' : 'Compile once after all weekly journals are ready.' });
     const periods = new Map(this.repo.weeklyPeriods().map((p) => [p.week_number, p]));
     const notReviewed = weeks.filter((w) => !periods.get(w)?.student_reviewed_at);
     add({ key: 'student_review', label: 'Student review recorded', fix: '/reports', state: notReviewed.length ? 'missing' : 'ok', detail: notReviewed.length ? `Week ${notReviewed.join(', ')} not reviewed.` : 'All weeks reviewed.' });

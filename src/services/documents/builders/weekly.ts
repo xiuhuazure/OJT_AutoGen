@@ -111,6 +111,8 @@ export function buildWeeklyJournal(c: DocContext, data: WeekData, reflection: Jo
       if (d.isWork && d.confirmed) splitParagraphs(d.narrative).forEach((p) => blocks.push({ t: 'para', content: p, indent: true }));
       else if (d.statusLabel) blocks.push({ t: 'para', content: `${formatLong(d.date)}: ${d.statusLabel}${d.nonWorkingReason ? ` (${d.nonWorkingReason})` : ''}.`, italic: true });
     }
+    let fig = 0;
+    for (const f of figures) blocks.push({ t: 'figure', number: ++fig, bytes: f.bytes, mime: f.mime, widthIn: 4.5, caption: f.caption, narration: f.narration });
   } else {
     blocks.push({ t: 'heading', level: 1, text: 'I. DAILY TRAINING RECORD' });
     let fig = 0;

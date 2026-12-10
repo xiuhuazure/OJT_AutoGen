@@ -288,7 +288,7 @@ export function deriveWeeklyChecklist(ctx: ScheduleContext, input: WeeklyCheckli
     input.taskEvidenceIncomplete ? `${input.taskEvidenceIncomplete} selected figure(s) missing caption or narration` : undefined, '/evidence');
   push('workplace_evidence', input.workplaceIncomplete > 0 ? 'needs_review' : input.workplaceDue ? 'not_started' : 'optional', 'workplace cadence',
     input.workplaceIncomplete ? `${input.workplaceIncomplete} event(s) need narration` : input.workplaceDue ? 'Workplace evidence is due for the current period.' : undefined, '/evidence?tab=workplace');
-  push('files_saved', input.filesVerified && input.exported.journal && input.exported.accomplishment && input.exported.dtr ? 'completed' : 'not_started', 'files exist on disk with matching checksum');
+  push('files_saved', input.filesVerified && input.exported.journal ? 'completed' : 'not_started', 'journal files exist on disk with matching checksum');
   push('student_review', input.period?.student_reviewed_at ? 'completed' : 'not_started', 'weekly_periods.student_reviewed_at');
   push('supervisor_signoff', input.period?.supervisor_signed_at ? 'completed' : input.period?.submitted_at ? 'awaiting_external' : 'optional', 'weekly_periods.supervisor_signed_at');
 

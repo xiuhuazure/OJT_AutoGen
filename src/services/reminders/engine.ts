@@ -147,7 +147,7 @@ export function buildCandidates(input: ReminderInput): Array<{ c: ReminderCandid
     if (w.lastWorkday > today) continue;
     const due = w.lastWorkday === today ? (wk?.local_time ? minutesOf(wk.local_time, shiftEnd + 45) : shiftEnd + 45) : 0;
     out.push({
-      c: { dedupKey: `weekly_closing:${w.week}`, category: 'weekly_closing', title: `Review Week ${w.week} documents`, body: `Week ${w.week} has ended. Review your DTR, Weekly Training Journal, one-page digest, and Accomplishment Report.`, route: `/reports?week=${w.week}`, relatedDate: w.lastWorkday, priority: 'normal', expiresOn: addDays(w.lastWorkday, 14) },
+      c: { dedupKey: `weekly_closing:${w.week}`, category: 'weekly_closing', title: `Prepare Week ${w.week} photo journal`, body: `Week ${w.week} has ended. Confirm daily records, add captioned photos, and export the Weekly Training Journal for your OJT adviser.`, route: `/reports?week=${w.week}`, relatedDate: w.lastWorkday, priority: 'normal', expiresOn: addDays(w.lastWorkday, 14) },
       dueMinutes: due, preReason: w.complete ? 'already_complete' : undefined,
     });
     // Supervisor follow-up (only when a submission was actually recorded)

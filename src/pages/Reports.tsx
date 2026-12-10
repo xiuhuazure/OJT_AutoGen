@@ -42,7 +42,7 @@ export function Reports() {
         <button className="btn small" aria-label="Next week" disabled={week >= weeks[weeks.length - 1]} onClick={() => setQuery({ week: String(week + 1) })}><ChevronRight size={15} /></button>
       </PageHead>
       <Tabs<Tab>
-        tabs={[['overview', 'Weekly closing'], ['journal', 'Training journal'], ['digest', 'One-page summary'], ['dtr', 'DTR'], ['accomplishment', 'Accomplishment report']]}
+        tabs={[['overview', 'Weekly journal'], ['journal', 'Edit journal'], ['dtr', 'DTR copies'], ['accomplishment', 'Final report'], ['digest', 'Optional summary']]}
         value={tab}
         onChange={(t) => setQuery({ tab: t })}
       />
@@ -70,13 +70,13 @@ function Overview({ week }: { week: number }) {
     setBusy(true);
     const r = await act(() => s.weekly.closeWeek(week));
     if (r && !r.ok) useApp.getState().toast(`Week not closed: ${r.blocking[0]}`, 'error');
-    else if (r?.ok) useApp.getState().toast(`Week ${week} documents exported (v${String(r.exported?.journal?.version ?? 1).padStart(3, '0')}).`, 'success');
+    else if (r?.ok) useApp.getState().toast(`Week ${week} photo journal exported (v${String(r.exported?.journal?.version ?? 1).padStart(3, '0')}).`, 'success');
     setBusy(false);
   };
   const signoffs: Array<[Parameters<typeof s.weekly.setSignoff>[1], string]> = [
-    ['student_reviewed_at', 'I reviewed all weekly documents'],
-    ['student_signed_at', 'I signed the printed documents'],
-    ['submitted_at', 'Submitted to supervisor / adviser'],
+    ['student_reviewed_at', 'I reviewed the weekly journal'],
+    ['student_signed_at', 'I signed the weekly journal'],
+    ['submitted_at', 'Weekly journal sent to OJT adviser'],
     ['supervisor_reviewed_at', 'Supervisor reviewed'],
     ['supervisor_signed_at', 'Supervisor signed'],
   ];
@@ -93,14 +93,14 @@ function Overview({ week }: { week: number }) {
             ))}
           </div>
         </Card>
-        <Card title="Weekly checklist" right={<Pill tone={check.completed === check.total ? 'green' : ''}>{check.completed}/{check.total}</Pill>}>
+        <Card title="Weekly readiness" right={<Pill tone={check.completed === check.total ? 'green' : ''}>{check.completed}/{check.total}</Pill>}>
           <ChecklistRows items={check.items} onOverride={setOverride} />
         </Card>
         <Card title="Documents" right={<button className="btn small" onClick={() => act(() => s.ws.open('04_Weekly_Training_Journals'))}><FolderOpen size={13} /> Open folder</button>}>
           <table className="data">
             <thead><tr><th>Document</th><th>Status</th><th>Files</th></tr></thead>
             <tbody>
-              {(Object.keys(WEEKLY_DOC_LABEL) as WeeklyDocType[]).map((k) => {
+              {(['journal'] as WeeklyDocType[]).map((k) => {
                 const st = status[k];
                 return (
                   <tr key={k}>
@@ -112,16 +112,16 @@ function Overview({ week }: { week: number }) {
               })}
             </tbody>
           </table>
-          {Object.values(status).some((x) => x.stale) && <Notice tone="amber">Records changed after the last export. Export again to create a new version — earlier versions are kept.</Notice>}
+          {status.journal.stale && <Notice tone="amber">Records changed after the last journal export. Export again to create a new version.</Notice>}
         </Card>
       </div>
       <div className="stack">
         <div className="bigcallout">
           <h3>Close Week {week}</h3>
-          <p>Verifies every day, refreshes drafts you have not edited, and exports all four weekly documents as new versions.</p>
+          <p>Confirm daily entries, add captioned photos in Evidence, review the journal, then export its DOCX and PDF for the OJT adviser. This is the only weekly handoff.</p>
           {issues.blocking.length > 0 && <ul className="small" style={{ paddingLeft: 18 }}>{issues.blocking.map((b) => <li key={b}>{b}</li>)}</ul>}
           {issues.warnings.map((w) => <div key={w} className="tiny">⚠ {w}</div>)}
-          <button className="btn primary mt" disabled={busy || issues.blocking.length > 0} onClick={close}><FileCheck2 size={14} /> {busy ? 'Exporting…' : 'Close week & export'}</button>
+          <button className="btn primary mt" disabled={busy || issues.blocking.length > 0} onClick={close}><FileCheck2 size={14} /> {busy ? 'Exporting…' : 'Export weekly photo journal'}</button>
         </div>
         <Card title="Sign-off">
           {signoffs.map(([k, l]) => (
@@ -136,11 +136,9 @@ function Overview({ week }: { week: number }) {
             {period?.signed_file_id && <Pill tone="green">Signed copy attached</Pill>}
           </div>
         </Card>
-        <Card title="Other DTR exports">
-          <div className="row">
-            <button className="btn small" onClick={() => act(() => s.weekly.exportMonthlyDtr(data.start), 'Monthly DTR exported.')}><Download size={13} /> Monthly DTR</button>
-            <button className="btn small" onClick={() => act(() => s.weekly.exportCompleteDtr(), 'Complete-period DTR exported.')}><Download size={13} /> Complete-period DTR</button>
-          </div>
+        <Card title="Later handoffs">
+          <p className="small">Sir David, the owner, sends the official DTR at 100, 250, and 500 hours. Export your own reference copy from DTR copies. Compile the accomplishment report once, after the weekly journals are complete.</p>
+          <div className="row"><button className="btn small" onClick={() => setQuery({ tab: 'dtr' })}>DTR copies</button><button className="btn small" onClick={() => setQuery({ tab: 'accomplishment' })}>Final report</button></div>
         </Card>
       </div>
       {override && (
@@ -222,6 +220,8 @@ function DraftTab({ week, doc }: { week: number; doc: Exclude<Tab, 'overview' | 
         ))}
         {acc && (
           <>
+            <Notice>This week's facts feed the one-time accomplishment report. Complete all weekly journals first, then compile the report here.</Notice>
+            <button className="btn primary" onClick={() => act(() => s.weekly.exportFinalAccomplishment(), 'Complete accomplishment report exported.')}>Export complete accomplishment report</button>
             <Field label="Remarks">
               <select value={acc.remarks} onChange={(e) => setV({ ...v, remarks: e.target.value })}>
                 {['Completed', 'Ongoing', 'For Revision', 'Pending'].map((r) => <option key={r}>{r}</option>)}
@@ -241,7 +241,7 @@ function DraftTab({ week, doc }: { week: number; doc: Exclude<Tab, 'overview' | 
           <button className="btn small" onClick={() => act(() => { const d = s.weekly.drafts(week, { regenerate: [key] }); setV(d[key] as unknown as Record<string, unknown>); }, 'Regenerated from your confirmed records.')}><RefreshCw size={13} /> Regenerate</button>
         </div>
       </Card>
-      <Card title="Document preview" right={<><button className="btn small" disabled={loading} onClick={preview}><Eye size={13} /> {loading ? 'Rendering…' : pdf ? 'Refresh' : 'Preview'}</button><button className="btn small primary" onClick={() => act(async () => { if (dirty) s.weekly.saveDraft(week, key, v); const r = await s.weekly.exportWeek(week, [doc as WeeklyDocType]); return r; }, 'Exported as DOCX and PDF.')}><Download size={13} /> Export</button></>}>
+      <Card title="Document preview" right={<><button className="btn small" disabled={loading} onClick={preview}><Eye size={13} /> {loading ? 'Rendering…' : pdf ? 'Refresh' : 'Preview'}</button>{doc !== 'accomplishment' && <button className="btn small primary" onClick={() => act(async () => { if (dirty) s.weekly.saveDraft(week, key, v); return s.weekly.exportWeek(week, [doc as WeeklyDocType]); }, 'Exported as DOCX and PDF.')}><Download size={13} /> Export</button>}</>}>
         {pdf ? <div className="docviewer"><PdfPreview bytes={pdf} scale={1.1} /></div> : <div className="empty">A4 · 1-inch margins · Times New Roman 12 · justified · 1.5 spacing. Select Preview to render the document.</div>}
       </Card>
     </div>
@@ -256,7 +256,11 @@ function DtrTab({ week }: { week: number }) {
   const [pdf, setPdf] = useState<Uint8Array | null>(null);
   return (
     <div className="stack">
-      <Card title={`Daily Time Record — Week ${week}`} right={<><button className="btn small" onClick={async () => setPdf((await act(() => s.weekly.preview(week, 'dtr'))) ?? null)}><Eye size={13} /> Preview PDF</button><button className="btn small primary" onClick={() => act(() => s.weekly.exportWeek(week, ['dtr']), 'DTR exported (DOCX, PDF, XLSX).')}><Download size={13} /> Export</button></>}>
+      <Card title="Owner-submitted DTR milestones">
+        <p className="small">Sir David sends the official DTR. These exports are your own transparent reference copies, built from confirmed attendance through the day each milestone is reached.</p>
+        <div className="row">{([100, 250, 500] as const).map((hours) => <button key={hours} className="btn small" onClick={() => act(() => s.weekly.exportMilestoneDtr(hours), `${hours}-hour student copy exported.`)}><Download size={13} /> {hours} hours</button>)}</div>
+      </Card>
+      <Card title={`Attendance detail — Week ${week}`} right={<button className="btn small" onClick={async () => setPdf((await act(() => s.weekly.preview(week, 'dtr'))) ?? null)}><Eye size={13} /> Preview PDF</button>}>
         <table className="data">
           <thead><tr><th>Date</th><th>Day</th><th>Time In</th><th>Time Out</th><th>Break</th><th>Hours Rendered</th><th>Tasks / Key Activities</th><th>Supervisor Initials</th></tr></thead>
           <tbody>

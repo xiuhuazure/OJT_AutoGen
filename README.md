@@ -11,7 +11,9 @@ The daily workflow is built to take a few minutes:
 1. **Today** shows what is due, with a quick-entry box.
 2. **Daily Journal**: confirm attendance (prefilled from your schedule), write informal notes,
    *Organize into journal*, review the first-person narrative, and *Confirm day*.
-3. **Journal & Reports → Close week & export** produces every weekly document as a new version
+3. **Journal & Reports → Export weekly photo journal** produces the only weekly adviser handoff. Add captioned photos in Evidence first.
+4. **DTR copies** exports personal reference copies at 100, 250, and 500 confirmed hours; Sir David, the owner, sends the official DTR.
+5. **Final report** compiles one accomplishment report after the weekly journals are complete.
    (`_v001`, `_v002`…). Earlier versions are never overwritten.
 
 Holidays, leave, and closures are **calendar blocks**. They change the expected workdays and

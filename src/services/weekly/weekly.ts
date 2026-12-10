@@ -27,7 +27,7 @@ export const WEEKLY_DOC_LABEL: Record<WeeklyDocType, string> = {
   journal: 'Weekly Training Journal',
   digest: 'One-Page Weekly Summary',
   dtr: 'Weekly DTR',
-  accomplishment: 'Weekly Accomplishment Report',
+  accomplishment: 'Accomplishment Draft',
 };
 
 const DOC_TYPE_KEY: Record<WeeklyDocType, string> = {
@@ -130,7 +130,7 @@ export class WeeklyService {
   async journalFigures(data: WeekData): Promise<JournalFigure[]> {
     const items = this.repo
       .evidence({ start: data.start, end: data.end })
-      .filter((e) => e.include_in_journal && e.related_date && /^image\/(png|jpe?g|gif)$/.test(e.mime ?? '') && e.caption.trim())
+      .filter((e) => e.include_in_journal && e.related_date && data.days.some((d) => d.date === e.related_date && d.isWork && d.confirmed) && /^image\/(png|jpe?g|gif)$/.test(e.mime ?? '') && e.caption.trim())
       .sort((a, b) => (a.related_date! < b.related_date! ? -1 : a.related_date! > b.related_date! ? 1 : a.figure_order - b.figure_order));
     const out: JournalFigure[] = [];
     for (const e of items) {
@@ -254,7 +254,7 @@ export class WeeklyService {
     return new Uint8Array(buf as ArrayBuffer);
   }
 
-  async exportWeek(week: number, which: WeeklyDocType[] = ['journal', 'digest', 'dtr', 'accomplishment']): Promise<Record<WeeklyDocType, ExportResult | undefined>> {
+  async exportWeek(week: number, which: WeeklyDocType[] = ['journal']): Promise<Record<WeeklyDocType, ExportResult | undefined>> {
     const data = this.data(week);
     const fp = weekFingerprint(this.repo, data);
     const drafts = this.drafts(week);
@@ -270,6 +270,7 @@ export class WeeklyService {
     const wf = weekFolder(week);
     if (which.includes('journal')) {
       const figs = await this.journalFigures(data);
+      if (!figs.length) throw new Error('Add at least one captioned photo selected for the weekly journal in Evidence.');
       out.journal = await this.exporter.export({
         docType: DOC_TYPE_KEY.journal, scopeKey: scope, folder: `04_Weekly_Training_Journals/${wf}`, stem: `${wf}_Weekly_Training_Journal_${range}`,
         doc: buildWeeklyJournal(c, data, drafts.reflection, figs), sourceIds: { ...sourceIds, evidence: figs.map((f) => f.evidenceId) }, fingerprint: fp,
@@ -350,6 +351,47 @@ export class WeeklyService {
     });
   }
 
+  /** Student reference copy at each owner-submitted hour milestone. */
+  async exportMilestoneDtr(target: 100 | 250 | 500): Promise<ExportResult> {
+    const all = this.repo.allAttendance().filter((a) => a.record_state === 'confirmed');
+    let minutes = 0;
+    const boundary = all.find((a) => { minutes += a.rendered_minutes; return minutes >= target * 60; });
+    if (!boundary || !all.length) throw new Error(`${target} confirmed hours have not been reached yet.`);
+    const c = await this.docContextWithLogo();
+    const p = this.dtrPeriodForRange(all[0].date, boundary.date, `${target} hours — student copy`, `${target} hours — student copy`);
+    return this.exporter.export({
+      docType: 'dtr_complete', scopeKey: `milestone:${target}`, folder: `03_DTR/${target}_Hours`, stem: `DTR_${target}_Hours_Student_Copy`,
+      doc: buildDtr(c, p), extra: [{ ext: 'xlsx', bytes: await this.dtrXlsx(c, p) }],
+    });
+  }
+
+  /** One report compiled from all completed weekly journal source records. */
+  async exportFinalAccomplishment(): Promise<ExportResult> {
+    const weeks = this.weekNumbers().filter((w) => {
+      const data = this.data(w);
+      return data.days.some((d) => d.isWork && d.confirmed);
+    });
+    if (!weeks.length) throw new Error('No confirmed training weeks yet.');
+    const unfinished = weeks.filter((w) => !this.documentStatus(w).journal.exported || this.documentStatus(w).journal.stale);
+    if (unfinished.length) throw new Error(`Export current weekly journals first: Week ${unfinished.join(', ')}.`);
+    const c = await this.docContextWithLogo();
+    const first = this.data(weeks[0]);
+    const doc = buildAccomplishmentReport(c, first, this.drafts(weeks[0]).accomplishment);
+    doc.blocks = [
+      { t: 'title', text: 'ACCOMPLISHMENT REPORT', subtitle: 'COMPLETE OJT / PRACTICUM PERIOD' },
+      { t: 'para', content: `${c.profile.full_name} · ${c.placement.company_name} · ${formatRange(first.start, this.data(weeks[weeks.length - 1]).end)}` },
+      ...weeks.flatMap((w) => {
+        const data = this.data(w);
+        const section = buildAccomplishmentReport(c, data, this.drafts(w).accomplishment);
+        return [{ t: 'heading' as const, level: 1 as const, text: `Week ${w} · ${formatRange(data.start, data.end)}` }, ...section.blocks.slice(3, -1)];
+      }),
+      doc.blocks[doc.blocks.length - 1],
+    ];
+    doc.footerTitle = 'Accomplishment Report — Complete Period';
+    doc.meta.title = doc.footerTitle;
+    return this.exporter.export({ docType: 'weekly_accomplishment_report', scopeKey: 'complete', folder: '05_Weekly_Accomplishment_Reports', stem: 'Complete_Accomplishment_Report', doc });
+  }
+
   /** Latest export per weekly doc type with stale detection. */
   documentStatus(week: number): Record<WeeklyDocType, { exported: boolean; stale: boolean; version: number | null; files: Array<{ format: string; rel_path: string; status: string; id: string }> }> {
     const data = this.data(week);
@@ -406,7 +448,9 @@ export class WeeklyService {
     if (blocking.length) return { ok: false, blocking, warnings };
     const d = this.drafts(week);
     warnings.push(...d.flags);
-    const exported = await this.exportWeek(week);
+    const figures = await this.journalFigures(this.data(week));
+    if (!figures.length) return { ok: false, blocking: ['Add at least one captioned photo selected for the weekly journal in Evidence.'], warnings };
+    const exported = await this.exportWeek(week, ['journal']);
     this.setSignoff(week, 'student_reviewed_at', true);
     return { ok: true, blocking, warnings, exported };
   }

@@ -43,7 +43,7 @@ export function Shell({ children }: { children: ReactNode }) {
       { path: '/today', label: 'Today', icon: <LayoutDashboard size={17} />, badge: pending || null },
       { path: '/calendar', label: 'OJT Calendar', icon: <CalendarDays size={17} /> },
       { path: '/journal/daily', label: 'Daily Journal', icon: <PenLine size={17} /> },
-      { path: '/reports', label: 'Journal & Reports', icon: <FileText size={17} /> },
+      { path: '/reports', label: 'Weekly Journal & DTR', icon: <FileText size={17} /> },
       { path: '/evidence', label: 'Evidence & Visits', icon: <Images size={17} /> },
     ]],
     ['AFTER DEPLOYMENT', [
