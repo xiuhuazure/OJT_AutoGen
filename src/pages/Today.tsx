@@ -26,6 +26,7 @@ export function Today() {
   const greet = now.minutes < 12 * 60 ? 'Good morning' : now.minutes < 18 * 60 ? 'Good afternoon' : 'Good evening';
   const [override, setOverride] = useState<ChecklistItem | null>(null);
   const [quick, setQuick] = useState(s.repo.dailyLog(t)?.original_note ?? '');
+  const [focused, setFocused] = useState(() => localStorage.getItem('ojt-focus') !== 'off');
 
   // past workdays that still need attention (one list, never a flood)
   const overdue = ctx.placement?.start_date ? eachDate(addDays(t, -21) < ctx.placement.start_date ? ctx.placement.start_date : addDays(t, -21), addDays(t, -1)).filter((d) => dayInfo(ctx, d).overdue) : [];
@@ -41,11 +42,20 @@ export function Today() {
   const inbox = s.reminders.inbox().slice(0, 4);
 
   return (
-    <div>
+    <div className={focused ? 'daily-focus' : ''}>
       <PageHead eyebrow="Your OJT workspace" title={`${greet}${first ? `, ${first}` : ''}.`} sub={<>{formatWithWeekday(t)} · <b>{daily.dayTypeLabel}</b>. {daily.summary}</>}>
         <button className="btn" onClick={() => navigate('/calendar')}><CalendarDays size={14} /> Open calendar</button>
         <button className="btn primary" onClick={() => navigate(`/journal/daily?date=${t}`)}><PenLine size={14} /> {info.expectedWorkday || info.attendance ? "Complete today's log" : 'Record today anyway'}</button>
       </PageHead>
+
+      <section className="routine" aria-label="Your daily routine">
+        <div className="spread"><div><span className="eyebrow">A simple daily routine</span><h2>Your day, documented.</h2><p>Plan for 30 minutes. Start with a few notes, review the draft, then confirm.</p></div><button className="btn small" aria-pressed={focused} onClick={() => { setFocused(!focused); localStorage.setItem('ojt-focus', focused ? 'off' : 'on'); }}>{focused ? 'Show full dashboard' : 'Focus on today'}</button></div>
+        <div className="routine-steps">
+          <button onClick={() => navigate(`/journal/daily?date=${t}`)}><b>1 · Check your time</b><span>5 min · Review attendance</span></button>
+          <button onClick={() => document.getElementById('quick-notes')?.focus()}><b>2 · Capture the work</b><span>10 min · Tasks, tools and results</span></button>
+          <button onClick={() => navigate(`/journal/daily?date=${t}`)}><b>3 · Review & finish</b><span>15 min · Edit, add a photo, confirm</span></button>
+        </div>
+      </section>
 
       {impacted.length > 0 && (
         <Notice tone="amber">
@@ -53,7 +63,7 @@ export function Today() {
         </Notice>
       )}
 
-      <div className="grid g4 mt">
+      <div className="grid g4 mt dashboard-metrics">
         <Card>
           <div className="spread"><Pill tone={h.percent >= 100 ? 'green' : 'blue'}>{h.percent >= 100 ? 'Completed' : 'In progress'}</Pill><div className="metricicon"><Clock size={16} /></div></div>
           <div className="metric">{formatHours(h.approvedHours)} / {formatHours(h.requiredHours, 0)}</div>
@@ -88,7 +98,7 @@ export function Today() {
           </Card>
           <Card title="Quick daily entry" right={<button className="linkbtn" onClick={() => navigate(`/journal/daily?date=${t}`)}>Open full journal →</button>}>
             <Field label="What did you do today? Informal notes are fine." hint="Saved locally as you type. The journal narrative is drafted from these notes for your review.">
-              <textarea value={quick} onChange={(e) => { setQuick(e.target.value); s.daily.autosaveNote(t, e.target.value); }} placeholder="e.g. Fixed the navbar on mobile, used React and Tailwind. Asked my supervisor about the API." />
+            <textarea id="quick-notes" rows={6} value={quick} onChange={(e) => { setQuick(e.target.value); s.daily.autosaveNote(t, e.target.value); }} placeholder={'What did you work on?\nWhich tools did you use?\nWhat did you finish or learn?'} />
             </Field>
             <button className="btn primary" disabled={!quick.trim()} onClick={() => navigate(`/journal/daily?date=${t}&prepare=1`)}>Prepare journal narrative →</button>
           </Card>

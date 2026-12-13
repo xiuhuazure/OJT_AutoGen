@@ -83,6 +83,8 @@ function DayEditor({ date, today, prepare }: { date: ISODate; today: ISODate; pr
         {date !== today && <button className="btn small" onClick={() => setQuery({ date: today })}>Today</button>}
       </PageHead>
 
+      <Notice>Start with attendance, write a few notes, then review your draft and confirm. You can reopen a confirmed day to revise it. Your changes feed the weekly journal.</Notice>
+
       {info.conflict && <Notice tone="amber">{info.conflict}</Notice>}
 
       <div className="grid g21">

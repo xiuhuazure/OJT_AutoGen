@@ -39,19 +39,19 @@ export function Shell({ children }: { children: ReactNode }) {
   const demo = s.mode === 'demo';
 
   const groups: Array<[string, NavItem[]]> = [
-    ['DURING DEPLOYMENT', [
+    ['YOUR DAILY WORK', [
       { path: '/today', label: 'Today', icon: <LayoutDashboard size={17} />, badge: pending || null },
       { path: '/calendar', label: 'OJT Calendar', icon: <CalendarDays size={17} /> },
       { path: '/journal/daily', label: 'Daily Journal', icon: <PenLine size={17} /> },
       { path: '/reports', label: 'Weekly Journal & DTR', icon: <FileText size={17} /> },
-      { path: '/evidence', label: 'Evidence & Visits', icon: <Images size={17} /> },
+      { path: '/evidence', label: 'Photos & Evidence', icon: <Images size={17} /> },
     ]],
-    ['AFTER DEPLOYMENT', [
+    ['WHEN TRAINING ENDS', [
       { path: '/final', label: 'Final Compilation', icon: <Layers size={17} /> },
       { path: '/defense', label: 'Defense Preparation', icon: <Presentation size={17} /> },
     ]],
     ['WORKSPACE', [
-      { path: '/files', label: 'Local Files & Backups', icon: <FolderOpen size={17} /> },
+      { path: '/files', label: 'Downloads & Backups', icon: <FolderOpen size={17} /> },
       { path: '/settings', label: 'Settings & Reminders', icon: <Settings size={17} /> },
       { path: '/part-a', label: 'Part A Clearance', icon: <ShieldCheck size={17} />, badge: pa.cleared ? null : `${pa.verified}/${pa.total}`, warn: !pa.cleared },
     ]],

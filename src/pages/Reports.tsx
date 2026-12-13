@@ -41,6 +41,7 @@ export function Reports() {
         </select>
         <button className="btn small" aria-label="Next week" disabled={week >= weeks[weeks.length - 1]} onClick={() => setQuery({ week: String(week + 1) })}><ChevronRight size={15} /></button>
       </PageHead>
+      <div className="export-guide"><p><b>Your weekly handoff:</b> review the journal and its photos, export, then send the PDF to your OJT adviser. Downloads & Backups keeps Word, PDF, TXT and HTML copies. Upload the Word copy to Google Docs for collaborative editing.</p></div>
       <Tabs<Tab>
         tabs={[['overview', 'Weekly journal'], ['journal', 'Edit journal'], ['dtr', 'DTR copies'], ['accomplishment', 'Final report'], ['digest', 'Optional summary']]}
         value={tab}

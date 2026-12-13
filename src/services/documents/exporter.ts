@@ -10,6 +10,7 @@ import type { WorkspaceService } from '@/services/filesystem/workspace';
 import type { AcademicDocument } from './model';
 import { renderDocx } from './render/docx';
 import { renderPdf } from './render/pdf';
+import { renderText, renderHtml } from './render/text';
 import { TEMPLATE_VERSION } from './builders/weekly';
 import type { DocumentVersion } from '@/types/domain';
 
@@ -39,6 +40,8 @@ export class DocumentExporter {
     if (req.doc) {
       if (formats.includes('docx')) outputs.push({ ext: 'docx', bytes: await renderDocx(req.doc) });
       if (formats.includes('pdf')) outputs.push({ ext: 'pdf', bytes: await renderPdf(req.doc) });
+      outputs.push({ ext: 'txt', bytes: new TextEncoder().encode(renderText(req.doc)) });
+      outputs.push({ ext: 'html', bytes: new TextEncoder().encode(renderHtml(req.doc)) });
     }
     outputs.push(...(req.extra ?? []));
     if (!outputs.length) throw new Error('Nothing to export.');

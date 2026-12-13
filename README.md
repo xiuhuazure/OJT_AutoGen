@@ -61,6 +61,10 @@ npm run dev
 
 ## Web version (Cloudflare Pages)
 
+The Today screen opens in a focused daily view: check attendance (5 minutes), capture notes (10 minutes), and review, add photos and confirm (15 minutes). These are planning estimates. Use **Show full dashboard** for progress and upcoming items; the preference is remembered on this browser.
+
+New document exports include **DOCX, PDF, TXT and standalone HTML**. Find them in **Downloads & Backups**, filter by format, download or share a file, and enable earlier versions when needed. **Edit source** returns weekly journals to the in-app editor. Upload a DOCX to Google Drive and open it in Google Docs to collaborate using Google's sharing controls. Shared live editing and public document links are not hosted by this local-storage app. TXT includes photo captions; HTML embeds the photos.
+
 The same app also runs as a website. Nothing is uploaded: the database is kept in the browser
 (IndexedDB). In Chrome and Edge, documents are saved to a folder the student picks. Other browsers
 keep them in browser storage and download a file when you open it. Optional AI drafting and email

@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { FolderOpen, RefreshCw, HardDriveDownload, Archive, Upload, ExternalLink } from 'lucide-react';
 import { useServices, act, useApp } from '@/state/store';
-import { setQuery, useRoute } from '@/state/router';
+import { navigate, setQuery, useRoute } from '@/state/router';
 import type { ReconcileReport } from '@/services/filesystem/workspace';
 import type { BackupPreview } from '@/services/backup/backup';
 import { Card, Field, FileButton, Modal, Notice, PageHead, Pill, Tabs, useAsync } from '@/components/ui';
@@ -61,10 +61,32 @@ export function FilesPage() {
 
 function Documents() {
   const s = useServices();
-  const docs = s.repo.documentVersions();
-  if (!docs.length) return <div className="empty">No documents generated yet. Close a week in Journal & Reports to create your first set.</div>;
+  const [search, setSearch] = useState('');
+  const [format, setFormat] = useState('all');
+  const [history, setHistory] = useState(false);
+  const all = s.repo.documentVersions();
+  const docs = all.filter((d) => (history || !all.some((other) => other.doc_type === d.doc_type && other.scope_key === d.scope_key && other.version > d.version)) && (format === 'all' || d.format === format) && `${DOC_LABEL[d.doc_type] ?? d.doc_type} ${d.scope_key}`.toLowerCase().includes(search.toLowerCase()));
+  const download = async (path: string, share = false) => {
+    const bytes = await s.ws.readFile(path);
+    const name = path.split('/').pop() || 'document';
+    const file = new File([new Uint8Array(bytes)], name, { type: path.endsWith('.pdf') ? 'application/pdf' : path.endsWith('.txt') ? 'text/plain' : 'application/octet-stream' });
+    if (share && navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); } catch (e) { if (!(e instanceof DOMException && e.name === 'AbortError')) throw e; }
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    if (share) useApp.getState().toast('File downloaded. Attach it to your preferred app to share.', 'success');
+  };
+  if (!all.length) return <div className="empty">Your downloads will appear here. Export your weekly photo journal to get Word, PDF, TXT and HTML copies.</div>;
   return (
     <Card>
+      <div className="export-guide"><h3>Edit here. Take your work anywhere.</h3><p>Use Word (DOCX) for Google Docs: download, upload to Google Drive, then open with Google Docs and use its Share button. PDF is ready to submit. TXT is plain text. HTML includes photos and opens in a browser.</p><p>To revise a journal here, choose Edit source below, then export again to keep a new version. Files and records are stored on this device; this site does not create public document links.</p></div>
+      <div className="row mb"><input aria-label="Search documents" placeholder="Find a document…" value={search} onChange={(e) => setSearch(e.target.value)} /><select aria-label="File format" value={format} onChange={(e) => setFormat(e.target.value)}><option value="all">All formats</option>{['docx', 'pdf', 'txt', 'html', 'xlsx'].map((f) => <option key={f} value={f}>{f.toUpperCase()}</option>)}</select><label className="small row"><input type="checkbox" checked={history} onChange={(e) => setHistory(e.target.checked)} /> Show earlier versions</label></div>
       <table className="data">
         <thead><tr><th>Document</th><th>Scope</th><th>Version</th><th>Format</th><th>Status</th><th>Generated</th><th /></tr></thead>
         <tbody>
@@ -79,6 +101,9 @@ function Documents() {
               <td className="row" style={{ flexWrap: 'nowrap' }}>
                 {d.rel_path && <button className="btn small" onClick={() => act(() => s.ws.open(d.rel_path!))}><ExternalLink size={12} /> Open</button>}
                 {d.rel_path && <button className="btn small" onClick={() => act(() => s.ws.reveal(d.rel_path!))}>Show</button>}
+                {d.rel_path && <button className="btn small" onClick={() => act(() => download(d.rel_path!))}>Download</button>}
+                {d.rel_path && <button className="btn small" onClick={() => act(() => download(d.rel_path!, true))}>Share file</button>}
+                {d.doc_type === 'weekly_training_journal' && <button className="btn small" onClick={() => navigate(`/reports?week=${d.scope_key.replace('week:', '')}&tab=journal`)}>Edit source</button>}
               </td>
             </tr>
           ))}
