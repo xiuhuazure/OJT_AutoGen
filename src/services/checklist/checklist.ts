@@ -5,7 +5,7 @@
  */
 import type { ISODate } from '@/services/time/dates';
 import { formatWithWeekday } from '@/services/time/dates';
-import { calculateRenderedHours } from '@/services/time/hours';
+import { calculateRenderedHours, calculateSessions } from '@/services/time/hours';
 import { dayInfo, EXCEPTION_LABELS, reportingDays, type DayInfo, type ScheduleContext } from '@/services/schedule/engine';
 
 export type ChecklistState = 'not_started' | 'in_progress' | 'needs_review' | 'completed' | 'optional' | 'not_applicable' | 'awaiting_external';
@@ -160,7 +160,7 @@ export function deriveDailyChecklist(
   if (a) {
     if (!statusDef?.requiresTimes) timesState = 'not_applicable';
     else {
-      const r = calculateRenderedHours({ timeIn: a.time_in, timeOut: a.time_out, breakMinutes: a.break_minutes, breaks: a.breaks });
+      const r = a.sessions?.length ? calculateSessions(a.sessions, a.break_minutes ?? 0, ctx.schedules[ctx.schedules.length - 1]?.allow_overnight ?? false) : calculateRenderedHours({ timeIn: a.time_in, timeOut: a.time_out, breakMinutes: a.break_minutes, breaks: a.breaks });
       timesState = r.valid ? 'completed' : a.time_in || a.time_out ? 'in_progress' : 'not_started';
     }
   }

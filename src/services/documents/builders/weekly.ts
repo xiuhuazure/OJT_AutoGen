@@ -211,8 +211,8 @@ export function dtrRows(data: WeekData): DtrRow[] {
   return data.days.map((d) => ({
     date: d.date,
     day: WEEKDAY_NAMES[weekday(d.date)],
-    timeIn: d.isWork && d.timeIn ? formatTime12(d.timeIn) : '—',
-    timeOut: d.isWork && d.timeOut ? formatTime12(d.timeOut) : '—',
+    timeIn: d.isWork && d.sessions?.length ? d.sessions.map((s) => formatTime12(s.time_in)).join('\n') : d.isWork && d.timeIn ? formatTime12(d.timeIn) : '—',
+    timeOut: d.isWork && d.sessions?.length ? d.sessions.map((s) => formatTime12(s.time_out)).join('\n') : d.isWork && d.timeOut ? formatTime12(d.timeOut) : '—',
     breakText: d.isWork ? (d.breakMinutes ? (d.breakMinutes % 60 === 0 ? `${d.breakMinutes / 60} hr` : `${d.breakMinutes} min`) : 'None') : '—',
     hours: d.hours,
     tasks: d.isWork ? d.activities.map((a) => a.title).filter(Boolean).join('; ') || '—' : `${d.statusLabel || 'No record'}${d.nonWorkingReason ? ` – ${d.nonWorkingReason}` : ''}`,

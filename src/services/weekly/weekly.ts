@@ -192,8 +192,8 @@ export class WeeklyService {
     return {
       date: a.date,
       day: names[wd],
-      timeIn: isWork ? t12(a.time_in) : '—',
-      timeOut: isWork ? t12(a.time_out) : '—',
+      timeIn: isWork && a.sessions?.length ? a.sessions.map((s) => t12(s.time_in)).join('\n') : isWork ? t12(a.time_in) : '—',
+      timeOut: isWork && a.sessions?.length ? a.sessions.map((s) => t12(s.time_out)).join('\n') : isWork ? t12(a.time_out) : '—',
       breakText: isWork ? (a.break_minutes ? (a.break_minutes % 60 === 0 ? `${a.break_minutes / 60} hr` : `${a.break_minutes} min`) : 'None') : '—',
       hours: isWork ? roundHours(a.rendered_minutes) : 0,
       tasks: isWork ? acts.map((x) => x.title).filter(Boolean).join('; ') || '—' : `${def.label}${a.remarks ? ` – ${a.remarks}` : ''}`,

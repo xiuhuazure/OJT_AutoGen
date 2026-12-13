@@ -102,6 +102,7 @@ export interface AttendanceStatusDef {
 }
 
 export interface AttendanceRecord {
+  sessions?: import('@/services/time/hours').WorkSession[];
   id: string;
   date: ISODate;
   status: string;

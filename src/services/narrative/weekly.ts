@@ -25,6 +25,7 @@ export interface WeekActivity {
 }
 
 export interface WeekDay {
+  sessions?: import('@/services/time/hours').WorkSession[];
   date: ISODate;
   dayNumber: number | null;
   statusKey: string;

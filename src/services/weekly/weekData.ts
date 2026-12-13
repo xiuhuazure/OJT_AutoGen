@@ -47,6 +47,7 @@ export function loadWeek(repo: Repo, week: number, ctx: ScheduleContext = buildC
       isWork,
       hours: a && isWork && a.record_state === 'confirmed' ? roundHours(a.rendered_minutes) : 0,
       timeIn: a?.time_in ?? null,
+      sessions: a?.sessions ?? [],
       timeOut: a?.time_out ?? null,
       breakMinutes: a?.break_minutes ?? 0,
       confirmed: a?.record_state === 'confirmed' && (!def?.requiresJournal || log?.state === 'confirmed' || log?.state === 'included' || log?.state === 'approved'),
@@ -80,7 +81,7 @@ export function weekFingerprint(repo: Repo, data: WeekData): string {
     JSON.stringify({
       p: profile && [profile.full_name, profile.degree_program, profile.institution],
       pl: placement && [placement.company_name, placement.supervisor_name, placement.supervisor_designation, placement.required_hours],
-      d: data.days.map((d) => [d.date, d.statusKey, d.hours, d.timeIn, d.timeOut, d.breakMinutes, d.confirmed, d.narrative, d.reflection, d.activities.map((a) => [a.title, a.tools, a.output, a.problem, a.solution, a.learning, a.status])]),
+      d: data.days.map((d) => [d.date, d.statusKey, d.hours, d.timeIn, d.timeOut, d.sessions, d.breakMinutes, d.confirmed, d.narrative, d.reflection, d.activities.map((a) => [a.title, a.tools, a.output, a.problem, a.solution, a.learning, a.status])]),
       c: data.cumulativeHours,
       e: evidence,
     }),

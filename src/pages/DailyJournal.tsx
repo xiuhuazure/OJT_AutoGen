@@ -141,17 +141,21 @@ function AttendanceCard({ date, locked }: { date: ISODate; locked: boolean }) {
   const att = s.repo.attendance(date);
   const statuses = s.repo.attendanceStatuses();
   const [v, setV] = useState<AttendanceInput>(() =>
-    att ? { status: att.status, time_in: att.time_in, time_out: att.time_out, breaks: att.breaks, break_minutes: att.break_minutes, work_arrangement: att.work_arrangement, overtime_approved: att.overtime_approved, remarks: att.remarks, blocked_override_reason: att.blocked_override_reason } : s.daily.defaultAttendance(date),
+    att ? { status: att.status, sessions: att.sessions, time_in: att.time_in, time_out: att.time_out, breaks: att.breaks, break_minutes: att.break_minutes, work_arrangement: att.work_arrangement, overtime_approved: att.overtime_approved, remarks: att.remarks, blocked_override_reason: att.blocked_override_reason } : s.daily.defaultAttendance(date),
   );
   const [override, setOverride] = useState<string | null>(null);
   const def = s.repo.statusDef(v.status);
   const calc = s.daily.previewHours(v);
-  const dirty = !att || att.status !== v.status || att.time_in !== (def.countsHours ? v.time_in : null) || att.time_out !== (def.countsHours ? v.time_out : null) || (att.break_minutes ?? 0) !== (def.countsHours ? v.break_minutes ?? 0 : 0) || att.remarks !== (v.remarks ?? '') || att.work_arrangement !== (v.work_arrangement ?? 'office');
+  const effectiveIn = v.sessions?.length ? v.sessions[0].time_in : v.time_in;
+  const effectiveOut = v.sessions?.length ? v.sessions[v.sessions.length - 1].time_out : v.time_out;
+  const dirty = !att || JSON.stringify(att.sessions ?? []) !== JSON.stringify(v.sessions ?? []) || att.status !== v.status || att.time_in !== (def.countsHours ? effectiveIn : null) || att.time_out !== (def.countsHours ? effectiveOut : null) || (att.break_minutes ?? 0) !== (def.countsHours ? v.break_minutes ?? 0 : 0) || att.remarks !== (v.remarks ?? '') || att.work_arrangement !== (v.work_arrangement ?? 'office');
   const save = (input: AttendanceInput) =>
-    act(() => {
+    act(async () => {
       const r = s.daily.saveAttendance(date, input);
       if (r.needsOverride) { setOverride(r.needsOverride); return; }
       if (!r.ok) throw new Error(r.issues.map((i) => i.message).join(' '));
+      const persisted = await s.db.flush();
+      if (!persisted.lastWriteOk) throw new Error(persisted.lastError || 'Attendance could not be saved. Please try again.');
       useApp.getState().toast(`Attendance saved · ${formatHours(r.hours)} h`, 'success');
     });
   return (
@@ -170,9 +174,20 @@ function AttendanceCard({ date, locked }: { date: ISODate; locked: boolean }) {
           </Field>
           {def.countsHours && (
             <>
-              <Field label="Time in"><input type="time" value={v.time_in ?? ''} onChange={(e) => setV({ ...v, time_in: e.target.value || null })} /></Field>
-              <Field label="Time out"><input type="time" value={v.time_out ?? ''} onChange={(e) => setV({ ...v, time_out: e.target.value || null })} /></Field>
-              <Field label="Unpaid break (minutes)" hint={v.breaks?.length ? 'Your schedule defines break times; edit them in Settings.' : undefined}>
+              {v.sessions?.length ? <div className="full">
+                <p className="small">Add one pair for each work session, in time order. Gaps between sessions are already unpaid.</p>
+                {v.sessions.map((session, index) => <div key={index} className="formgrid">
+                  <Field label={`Session ${index + 1} · Time in`}><input type="time" value={session.time_in ?? ''} onChange={(e) => setV({ ...v, sessions: v.sessions!.map((x, i) => i === index ? { ...x, time_in: e.target.value || null } : x) })} /></Field>
+                  <Field label={`Session ${index + 1} · Time out`}><input type="time" value={session.time_out ?? ''} onChange={(e) => setV({ ...v, sessions: v.sessions!.map((x, i) => i === index ? { ...x, time_out: e.target.value || null } : x) })} /></Field>
+                  {v.sessions!.length > 1 && <button className="btn small" onClick={() => setV({ ...v, sessions: v.sessions!.filter((_, i) => i !== index) })}>Remove session {index + 1}</button>}
+                </div>)}
+                <button className="btn small mt" onClick={() => setV({ ...v, sessions: [...v.sessions!, { time_in: null, time_out: null }] })}><Plus size={13} /> Add another in / out</button>
+              </div> : <>
+                <Field label="Time in"><input type="time" value={v.time_in ?? ''} onChange={(e) => setV({ ...v, time_in: e.target.value || null })} /></Field>
+                <Field label="Time out"><input type="time" value={v.time_out ?? ''} onChange={(e) => setV({ ...v, time_out: e.target.value || null })} /></Field>
+                <div className="full"><button className="btn small" onClick={() => setV({ ...v, sessions: [{ time_in: v.time_in, time_out: v.time_out }, { time_in: null, time_out: null }], breaks: [], break_minutes: 0 })}><Plus size={13} /> Use multiple in / out sessions</button><p className="tiny">Break deduction resets to zero when you switch. Adjust the pairs to exclude lunch or other time away.</p></div>
+              </>}
+              <Field label={v.sessions?.length ? 'Additional unpaid break (minutes)' : 'Unpaid break (minutes)'} hint={v.sessions?.length ? 'Only breaks inside a session. Do not deduct gaps again.' : v.breaks?.length ? 'Your schedule defines break times; edit them in Settings.' : undefined}>
                 <input type="number" min={0} max={600} value={v.break_minutes ?? 0} onChange={(e) => setV({ ...v, break_minutes: Number(e.target.value) || 0, breaks: [] })} />
               </Field>
               <Field label="Rendered hours"><div className="metric" style={{ fontSize: 22 }}>{formatHours(calc.hours)} h</div></Field>

@@ -12,7 +12,7 @@ import type { Repo } from '@/services/db/repo';
 import { nowIso, uuid } from '@/services/db/sqlite';
 import type { WorkspaceService } from '@/services/filesystem/workspace';
 import { weekFolder } from '@/services/filesystem/workspace';
-import { calculateRenderedHours, formatHours, roundHours, type BreakSegment, type HourIssue } from '@/services/time/hours';
+import { calculateRenderedHours, calculateSessions, formatHours, roundHours, type BreakSegment, type HourIssue, type WorkSession } from '@/services/time/hours';
 import { addDays, type ISODate } from '@/services/time/dates';
 import { buildContext } from '@/services/app/context';
 import { dayInfo, isBlocking, exceptionApplies, nextScheduledWorkday, shiftFor, type DayInfo } from '@/services/schedule/engine';
@@ -24,6 +24,7 @@ import type { AIService } from '@/services/ai/provider';
 import type { ActivityStatus, AttendanceRecord, DailyActivity, DailyLog } from '@/types/domain';
 
 export interface AttendanceInput {
+  sessions?: WorkSession[];
   status: string;
   time_in: string | null;
   time_out: string | null;
@@ -92,6 +93,7 @@ export class DailyService {
     const def = this.repo.statusDef(input.status);
     if (!def.countsHours) return { minutes: 0, hours: 0, issues: [] as HourIssue[], valid: true };
     const sched = this.repo.schedules();
+    if (input.sessions?.length) return calculateSessions(input.sessions, input.break_minutes ?? 0, sched[sched.length - 1]?.allow_overnight ?? false);
     return calculateRenderedHours({
       timeIn: input.time_in,
       timeOut: input.time_out,
@@ -122,8 +124,9 @@ export class DailyService {
     const now = nowIso();
     const row = {
       status: input.status,
-      time_in: def.countsHours ? input.time_in : null,
-      time_out: def.countsHours ? input.time_out : null,
+      time_in: def.countsHours ? input.sessions?.[0]?.time_in ?? input.time_in : null,
+      time_out: def.countsHours ? input.sessions?.[input.sessions.length - 1]?.time_out ?? input.time_out : null,
+      sessions: JSON.stringify(def.countsHours ? input.sessions ?? [] : []),
       break_minutes: def.countsHours ? (input.break_minutes ?? 0) : null,
       breaks: JSON.stringify(def.countsHours ? (input.breaks ?? []) : []),
       work_arrangement: input.work_arrangement ?? 'office',
@@ -135,9 +138,9 @@ export class DailyService {
     };
     this.db.tx(() => {
       if (existing) {
-        const changed = existing.time_in !== row.time_in || existing.time_out !== row.time_out || existing.status !== row.status || existing.rendered_minutes !== row.rendered_minutes;
+        const changed = existing.time_in !== row.time_in || existing.time_out !== row.time_out || existing.status !== row.status || existing.rendered_minutes !== row.rendered_minutes || JSON.stringify(existing.sessions ?? []) !== row.sessions;
         this.db.run(
-          `UPDATE attendance_records SET status=:status, time_in=:time_in, time_out=:time_out, break_minutes=:break_minutes, breaks=:breaks, work_arrangement=:work_arrangement,
+          `UPDATE attendance_records SET sessions=:sessions, status=:status, time_in=:time_in, time_out=:time_out, break_minutes=:break_minutes, breaks=:breaks, work_arrangement=:work_arrangement,
            overtime_approved=:overtime_approved, remarks=:remarks, rendered_minutes=:rendered_minutes, blocked_override_reason=:blocked_override_reason,
            supervisor_initials=:supervisor_initials, record_state = CASE WHEN :changed THEN 'draft' ELSE record_state END,
            revision = revision + CASE WHEN :changed AND record_state = 'confirmed' THEN 1 ELSE 0 END, updated_at=:now WHERE date=:date`,
@@ -147,8 +150,8 @@ export class DailyService {
       } else {
         const id = uuid();
         this.db.run(
-          `INSERT INTO attendance_records (id, date, status, time_in, time_out, break_minutes, breaks, work_arrangement, overtime_approved, remarks, rendered_minutes, blocked_override_reason, supervisor_initials, created_at, updated_at)
-           VALUES (:id,:date,:status,:time_in,:time_out,:break_minutes,:breaks,:work_arrangement,:overtime_approved,:remarks,:rendered_minutes,:blocked_override_reason,:supervisor_initials,:now,:now)`,
+          `INSERT INTO attendance_records (id, date, status, time_in, time_out, break_minutes, breaks, work_arrangement, overtime_approved, remarks, rendered_minutes, blocked_override_reason, supervisor_initials, created_at, updated_at, sessions)
+           VALUES (:id,:date,:status,:time_in,:time_out,:break_minutes,:breaks,:work_arrangement,:overtime_approved,:remarks,:rendered_minutes,:blocked_override_reason,:supervisor_initials,:now,:now,:sessions)`,
           { ...row, id, date, now },
         );
         this.repo.audit('attendance_created', 'attendance', id, { date, status: row.status, blocked_override: !!row.blocked_override_reason });
@@ -413,7 +416,7 @@ export class DailyService {
       date,
       week_number: info.weekNumber,
       day_number: info.dayNumber,
-      attendance: a && { status: a.status, time_in: a.time_in, time_out: a.time_out, breaks: a.breaks, break_minutes: a.break_minutes, rendered_hours: formatHours(roundHours(a.rendered_minutes), 2), remarks: a.remarks, blocked_override_reason: a.blocked_override_reason },
+      attendance: a && { status: a.status, sessions: a.sessions ?? [], time_in: a.time_in, time_out: a.time_out, breaks: a.breaks, break_minutes: a.break_minutes, rendered_hours: formatHours(roundHours(a.rendered_minutes), 2), remarks: a.remarks, blocked_override_reason: a.blocked_override_reason },
       original_note: log?.original_note ?? '',
       structured_facts: acts.map(({ daily_log_id: _d, ...rest }) => rest),
       generated_draft: { narrative: log?.narrative_draft ?? '', reflection: log?.reflection_draft ?? '', source: log?.draft_source ?? '' },

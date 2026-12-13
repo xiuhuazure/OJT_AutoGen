@@ -336,7 +336,7 @@ export class Repo {
 
   // ---------------- attendance ----------------
   private mapAttendance(r: any): AttendanceRecord {
-    return { ...r, overtime_approved: bool(r.overtime_approved), breaks: json(r.breaks, []) };
+    return { ...r, overtime_approved: bool(r.overtime_approved), breaks: json(r.breaks, []), sessions: json(r.sessions, []) };
   }
 
   attendance(date: ISODate): AttendanceRecord | null {

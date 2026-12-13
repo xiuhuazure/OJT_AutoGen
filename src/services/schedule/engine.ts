@@ -10,7 +10,7 @@
 import {
   addDays, diffDays, eachDate, startOfWeek, weekday, type ISODate,
 } from '@/services/time/dates';
-import { calculateRenderedHours } from '@/services/time/hours';
+import { calculateRenderedHours, calculateSessions } from '@/services/time/hours';
 import type {
   AttendanceRecord, AttendanceStatusDef, DailyLog, DayShift, Placement, Schedule, ScheduleException,
 } from '@/types/domain';
@@ -216,7 +216,7 @@ export function dayInfo(ctx: ScheduleContext, date: ISODate): DayInfo {
   const timesValid = (a: AttendanceRecord) => {
     const def = statusDef(ctx, a.status);
     if (!def?.requiresTimes) return true;
-    return calculateRenderedHours({ timeIn: a.time_in, timeOut: a.time_out, breakMinutes: a.break_minutes, breaks: a.breaks }).valid;
+    return (a.sessions?.length ? calculateSessions(a.sessions, a.break_minutes ?? 0, ctx.schedules[ctx.schedules.length - 1]?.allow_overnight ?? false) : calculateRenderedHours({ timeIn: a.time_in, timeOut: a.time_out, breakMinutes: a.break_minutes, breaks: a.breaks })).valid;
   };
 
   let status: DayStatus;

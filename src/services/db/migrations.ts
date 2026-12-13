@@ -520,5 +520,5 @@ CREATE TABLE backup_history (
 );
 `;
 
-export const MIGRATIONS: Migration[] = [{ version: 1, name: 'initial_schema', sql: M001 }];
+export const MIGRATIONS: Migration[] = [{ version: 1, name: 'initial_schema', sql: M001 }, { version: 2, name: 'attendance_sessions', sql: "ALTER TABLE attendance_records ADD COLUMN sessions TEXT NOT NULL DEFAULT '[]';" }];
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

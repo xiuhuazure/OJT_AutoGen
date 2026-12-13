@@ -4,6 +4,34 @@
  */
 
 export type HHMM = string; // 24-hour "HH:MM"
+export interface WorkSession { time_in: string | null; time_out: string | null; }
+
+/** Each pair is worked time; gaps between pairs are unpaid automatically. */
+export function calculateSessions(sessions: WorkSession[], breakMinutes = 0, allowOvernight = false): HourResult {
+  const issues: HourIssue[] = [];
+  let gross = 0;
+  let previousEnd = -1;
+  const anchor = parseTime(sessions[0]?.time_in) ?? 0;
+  for (const [index, session] of sessions.entries()) {
+    const result = calculateRenderedHours({ timeIn: session.time_in, timeOut: session.time_out, breakMinutes: 0, allowOvernight });
+    issues.push(...result.issues.map((i) => ({ ...i, message: `Session ${index + 1}: ${i.message}` })));
+    if (!result.valid) continue;
+    let start = parseTime(session.time_in)!;
+    if (allowOvernight && start < anchor) start += 1440;
+    const end = start + result.grossMinutes;
+    if (start < previousEnd) issues.push({ code: 'OVERLAPPING_SESSIONS', severity: 'error', message: `Session ${index + 1} overlaps or is out of order. Enter sessions in time order.` });
+    if (end - anchor > 1440) issues.push({ code: 'LONG_SHIFT', severity: 'error', message: 'Sessions must fit within one 24-hour attendance day.' });
+    previousEnd = end;
+    gross += result.grossMinutes;
+  }
+  if (!sessions.length) issues.push({ code: 'MISSING_TIME_IN', severity: 'error', message: 'Add at least one work session.' });
+  if (!Number.isInteger(breakMinutes) || breakMinutes < 0) issues.push({ code: 'NEGATIVE_BREAK', severity: 'error', message: 'Additional unpaid break must be a whole number of minutes, zero or more.' });
+  if (gross > 0 && breakMinutes >= gross) issues.push({ code: 'BREAK_EXCEEDS_SHIFT', severity: 'error', message: 'Additional breaks must be shorter than the worked sessions.' });
+  if (gross - breakMinutes > LONG_SHIFT_MINUTES) issues.push({ code: 'LONG_SHIFT', severity: 'warning', message: 'Total work exceeds 12 hours. Please check the sessions.' });
+  const valid = !issues.some((i) => i.severity === 'error');
+  const minutes = valid ? gross - breakMinutes : 0;
+  return { minutes, hours: roundHours(minutes), grossMinutes: gross, unpaidBreakMinutes: breakMinutes, issues, valid };
+}
 
 export interface BreakSegment {
   start: HHMM;
@@ -22,6 +50,7 @@ export interface ShiftInput {
 }
 
 export type HourIssueCode =
+  | 'OVERLAPPING_SESSIONS'
   | 'MISSING_TIME_IN'
   | 'MISSING_TIME_OUT'
   | 'INVALID_TIME'
