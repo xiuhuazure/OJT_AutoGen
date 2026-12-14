@@ -7,7 +7,8 @@ import { create } from 'zustand';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { initPlatform } from '@/platform';
 import type { Platform } from '@/platform/types';
-import { openServices, type AppMode, type AppServices } from '@/services/app/services';
+import { openServices, DB_FILES, type AppMode, type AppServices } from '@/services/app/services';
+import { freshAccount, type AccountAction } from '@/services/app/account';
 import { setPdfEngine, browserPdfEngine } from '@/services/documents/render/pdf';
 import { appNow } from '@/services/app/context';
 
@@ -26,6 +27,7 @@ interface AppState {
   toasts: Toast[];
   boot: () => Promise<void>;
   openMode: (mode: AppMode) => Promise<void>;
+  resetAccount: (action: AccountAction, confirmation: string) => Promise<void>;
   finishOnboarding: () => void;
   bump: () => void;
   toast: (text: string, kind?: Toast['kind']) => void;
@@ -84,6 +86,34 @@ export const useApp = create<AppState>((set, get) => ({
     const s = get().s!;
     set({ phase: 'ready', rev: get().rev + 1 });
     startBackground(s);
+  },
+
+  async resetAccount(action, confirmation) {
+    if (confirmation !== (action === 'reset' ? 'RESET' : 'DELETE')) throw new Error('Type the confirmation exactly.');
+    const s = get().s!;
+    const platform = get().platform!;
+    const replacement = await freshAccount(s.repo, action, () => wasmUrl);
+    const backup = await s.backup.backupDatabase('manual');
+    if (!backup.verified) throw new Error('Backup verification failed. Your records were not cleared.');
+    if (action === 'delete' && s.mode === 'real') {
+      const email = s.repo.db.get<{ secret_ref: string }>('SELECT secret_ref FROM email_provider_settings WHERE id=1');
+      for (const key of new Set([s.repo.aiSettings().secretRef || 'ojt-autogen/ai-api-key', email?.secret_ref || 'ojt-autogen/smtp-password'])) await platform.secrets.remove(key);
+    }
+    s.reminders.stop();
+    stopClock();
+    const previous = s.db.exportBytes();
+    await s.db.flush();
+    s.db.close();
+    set({ s: null, phase: 'booting' });
+    try {
+      await platform.appData.write(DB_FILES[s.mode], replacement);
+      await get().openMode(s.mode);
+      get().toast(action === 'reset' ? 'Records reset. Your profile and placement are kept. Choose a workspace to start again.' : 'Local profile and records deleted. You can start a new profile.', 'success');
+    } catch (error) {
+      await platform.appData.write(DB_FILES[s.mode], previous);
+      await get().openMode(s.mode);
+      throw error;
+    }
   },
 
   bump() {

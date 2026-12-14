@@ -362,7 +362,9 @@ export class DailyService {
         if (paragraphs.length < 3) issues.push({ field: 'narrative', message: 'Add enough real detail for a 3–4 paragraph story, including the closing reflection.' });
       }
       const photo = this.repo.evidence({ scope: 'task', start: date, end: date }).some((e) => e.include_in_journal && e.caption.trim() && /^image\/(png|jpe?g|gif)$/.test(e.mime ?? '') && e.rel_path);
-      if (!photo) issues.push({ field: 'photo', message: 'Attach a captioned task photo or screenshot for this day.' });
+      // Demo records are sample text, never real submissions. Export still
+      // requires a photo for every day, including in demo mode.
+      if (!photo && !this.repo.getSetting('demo_mode', false)) issues.push({ field: 'photo', message: 'Attach a captioned task photo or screenshot for this day.' });
     }
     return issues;
   }

@@ -15,7 +15,7 @@ import type { ReminderSetting } from '@/services/reminders/engine';
 import type { EmailSettings } from '@/services/reminders/scheduler';
 import type { AISettings, DocumentFormatSettings, EvidenceCadenceSettings, QuietHours, WritingPreferences } from '@/types/domain';
 import { PlacementFields, ProfileFields, ScheduleFields, placementDraft, profileDraft, saveSchedule, scheduleDraft } from '@/components/forms';
-import { Card, Field, Notice, PageHead, Pill, Switch, Tabs, useAsync } from '@/components/ui';
+import { Card, Field, Notice, PageHead, Pill, Switch, Tabs, useAsync, Modal } from '@/components/ui';
 
 type Tab = 'profile' | 'schedule' | 'documents' | 'reminders' | 'email' | 'ai' | 'evidence' | 'checklists' | 'data';
 
@@ -27,7 +27,7 @@ export function SettingsPage() {
     <div>
       <PageHead eyebrow="Workspace" title="Settings" sub="Everything is stored on this computer. Passwords and API keys go to your operating system's credential store, never into the database or workspace." />
       <Tabs<Tab>
-        tabs={[['profile', 'Profile & placement'], ['schedule', 'Schedule'], ['documents', 'Documents'], ['reminders', 'Reminders'], ['email', 'Email'], ['ai', 'AI drafting'], ['evidence', 'Evidence'], ['checklists', 'Checklists'], ['data', 'Data & mode']]}
+        tabs={[['profile', 'Profile & placement'], ['schedule', 'Schedule'], ['documents', 'Documents'], ['reminders', 'Reminders'], ['email', 'Email'], ['ai', 'AI drafting'], ['evidence', 'Evidence'], ['checklists', 'Checklists'], ['data', 'Account & data']]}
         value={tab}
         onChange={(t) => setQuery({ tab: t })}
       />
@@ -290,6 +290,9 @@ function ChecklistsTab() {
 function DataTab() {
   const s = useServices();
   const demo = s.mode === 'demo';
+  const [action, setAction] = useState<'reset' | 'delete' | null>(null);
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
   return (
     <div className="grid g2">
       <Card title="Data mode" right={<Pill tone={demo ? 'amber' : 'green'}>{demo ? 'DEMO DATA' : 'My records'}</Pill>}>
@@ -300,6 +303,22 @@ function DataTab() {
         <div className="small path">{s.ws.root() ?? 'Not set'}</div>
         <button className="btn small mt" onClick={() => act(() => s.ws.openRoot())}>Open folder</button>
       </Card>
+      <Card title="Reset or delete local account">
+        <p className="small">This app uses a local profile on this device. Actions apply only to {demo ? 'DEMO DATA' : 'your real records'}; the other mode is kept.</p>
+        <p className="small"><b>Reset:</b> clears journals, attendance, evidence links and app settings, while keeping your profile, placement and schedule.</p>
+        <p className="small"><b>Delete:</b> also removes your local profile, placement and schedule{demo ? '. Real-mode integration credentials are kept' : ', plus saved integration credentials'}. Exported files, photos and backups in your workspace remain on disk.</p>
+        <p className="tiny">A verified recovery backup is saved before either action. You will choose a workspace again afterward. This does not delete a Google, GitHub or Cloudflare account.</p>
+        <div className="row mt"><button className="btn warn" onClick={() => { setAction('reset'); setConfirmation(''); }}>Reset account records</button><button className="btn danger" onClick={() => { setAction('delete'); setConfirmation(''); }}>Delete local account</button></div>
+      </Card>
+      {action && <Modal title={action === 'reset' ? 'Reset account records?' : 'Delete local account?'} onClose={() => { if (!busy) setAction(null); }}>
+        <Notice tone="amber">{action === 'reset' ? 'Your daily records and settings will be cleared. Your profile, placement and schedule will be kept.' : 'Your local profile and all app records will be cleared.'} Workspace files and a recovery backup remain on this device.</Notice>
+        <Field label={`Type ${action === 'reset' ? 'RESET' : 'DELETE'} to confirm`}><input autoComplete="off" value={confirmation} disabled={busy} onChange={(e) => setConfirmation(e.target.value)} /></Field>
+        <div className="row mt"><button className="btn" disabled={busy} onClick={() => setAction(null)}>Cancel</button><button className="btn danger" disabled={busy || confirmation !== (action === 'reset' ? 'RESET' : 'DELETE')} onClick={async () => {
+          setBusy(true);
+          await act(() => useApp.getState().resetAccount(action, confirmation));
+          setBusy(false);
+        }}>{busy ? 'Saving backup and clearing…' : action === 'reset' ? 'Confirm reset' : 'Confirm delete'}</button></div>
+      </Modal>}
     </div>
   );
 }
