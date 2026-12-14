@@ -5,7 +5,7 @@ import { contentWords, splitParagraphs, splitSentences, wordCount } from './text
 
 export type QualityCode =
   | 'label_style' | 'bullets' | 'too_short' | 'repeated_opening' | 'generic_filler' | 'unsupported_praise'
-  | 'present_tense' | 'not_first_person' | 'casual' | 'copied_paragraph' | 'unsupported_detail' | 'empty';
+  | 'present_tense' | 'not_first_person' | 'casual' | 'copied_paragraph' | 'repeated_sentence' | 'unsupported_detail' | 'empty';
 
 export interface QualityFlag {
   code: QualityCode;
@@ -33,6 +33,15 @@ export function checkNarrative(
   if (!t) return [{ code: 'empty', severity: 'warning', message: 'The journal narrative is empty.' }];
   const lower = t.toLowerCase();
   const src = (opts.sourceText ?? '').toLowerCase();
+  const seen = new Set<string>();
+  for (const sentence of splitParagraphs(t).flatMap(splitSentences)) {
+    const key = sentence.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+    if (wordCount(sentence) >= 8 && seen.has(key)) {
+      flags.push({ code: 'repeated_sentence', severity: 'warning', message: 'A sentence is repeated in this entry. Remove the repetition so each paragraph adds something specific to your day.' });
+      break;
+    }
+    seen.add(key);
+  }
 
   if (isLabelStyle(t)) flags.push({ code: 'label_style', severity: 'warning', message: 'Reads like a list of labels (Task:, Tools:, …). Write full sentences in paragraphs.' });
   if (/^\s*(?:[-*•]|\d+[.)])\s+/m.test(t)) flags.push({ code: 'bullets', severity: 'warning', message: 'Use paragraphs, not bullet points, for the daily description.' });

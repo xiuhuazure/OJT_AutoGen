@@ -27,6 +27,7 @@ Strict rules:
 - If something is missing, leave the field empty and ask a short follow-up question instead of guessing.
 - Do not claim work was successful, excellent, optimized, approved or complete unless the notes say so.
 - Keep the student's order of events. Use "I", "my" and "me" for the student's own work and learning. Use "we" only for recorded group work, while keeping the student's own role clear. Do not refer to the narrator as "the student", "the trainee", "he" or "she". Write in past tense with a normal tone and simple everyday words.
+- Give each paragraph a distinct source-specific focus. Preserve the actual company, project, tools, questions and unfinished work from the notes. Do not pad the entry with repeated statements about being an OJT student, having a role, being part of a process, or a task giving the day a clear focus. Use natural student wording rather than abstract explanations of what the report does.
 - Never write label-style text such as "Task:", "Tools:", "Problem:" inside narratives.`;
 
 const ACTIVITY_SCHEMA = {

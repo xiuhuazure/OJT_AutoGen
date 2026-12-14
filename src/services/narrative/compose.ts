@@ -65,9 +65,20 @@ const CASUAL_FIXES: Array<[RegExp, string]> = [
 
 export function normalizeSentence(s: string, pn = properNounSet()): string {
   let t = s.trim();
+  const welcome = /^(?:OJT\s+)?(?:(Zoom|Google Meet|Teams|online)\s+)?orientation\s+and\s+welcoming\s+to\s+(.+?)\s+and\s+owner\s+introduction[.!]?$/i.exec(t);
+  if (welcome) return `I joined the OJT orientation${welcome[1] ? ` ${welcome[1].toLowerCase() === 'online' ? 'online' : `on ${welcome[1]}`}` : ''}, where I was welcomed to ${welcome[2]} and introduced to the owner.`;
+  t = t.replace(/^talk(?:ed)?\s+about\s+/i, 'I discussed ')
+    .replace(/^what\s+(?:are|were)\s+(?:the\s+)?/i, 'I considered questions about ')
+    .replace(/tasks\/projects/gi, 'tasks and projects')
+    .replace(/expectations on work/gi, 'work expectations')
+    .replace(/\s*&\s*/g, ' and ')
+    .replace(/\(([^)]*sprints?)\s+per\s+milestones\)/gi, ', including $1 linked to milestones')
+    .replace(/\s+,/g, ',');
   t = t.replace(/^first\s+online\s+(?:meet(?:ing)?\s+)?orientation[.!]?$/i, 'I attended my first online orientation meeting')
     .replace(/^start\s+the\s+initial\s+draft\s+of\s+planning\s+for\s+(.+?)[.!]?$/i, 'I started an initial plan for $1')
     .replace(/^discussed\s+about\s+/i, 'I discussed ');
+  const actions: Record<string, string> = { start: 'started', plan: 'planned', draft: 'drafted', check: 'checked', fix: 'fixed', review: 'reviewed', update: 'updated', test: 'tested', attend: 'attended', discuss: 'discussed', create: 'created', develop: 'developed', research: 'researched', design: 'designed', write: 'wrote', prepare: 'prepared' };
+  t = t.replace(/^(start|plan|draft|check|fix|review|update|test|attend|discuss|create|develop|research|design|write|prepare)\s+/i, (_, verb: string) => `I ${actions[verb.toLowerCase()]} `);
   for (const [re, rep] of CASUAL_FIXES) t = t.replace(re, rep);
   t = t.replace(/\bi\b/g, 'I').replace(/\bim\b/gi, "I'm");
   t = t.replace(/^today\s+(?=I\b)/i, 'Today, ');

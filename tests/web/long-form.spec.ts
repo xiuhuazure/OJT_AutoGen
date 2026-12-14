@@ -14,9 +14,9 @@ test('short notes automatically become a long first-person story and refresh aft
   await page.getByRole('button', { name: /Organize into journal/ }).click();
   const narrative = page.getByRole('textbox', { name: 'Journal narrative', exact: true });
   await expect(narrative).toHaveText(/^I attended my first online orientation meeting/);
-  expect((await narrative.innerText()).split(/\s+/).length).toBeGreaterThan(200);
   await page.getByText('Read the complete story · 4 paragraphs').click();
   await expect(page.locator('.prosebox p')).toHaveCount(4);
+  expect((await page.locator('.prosebox').innerText()).split(/\s+/).length).toBeGreaterThanOrEqual(240);
   await expect(page.getByRole('button', { name: 'Save narrative', exact: true })).toBeEnabled();
   await narrative.click();
   await narrative.press('ControlOrMeta+A');
@@ -34,4 +34,11 @@ test('short notes automatically become a long first-person story and refresh aft
   await notes.fill('Reviewed the form.\nTested the buttons.\nUpdated the page layout.');
   await page.getByRole('button', { name: /Re-organize note/ }).click();
   await expect(narrative).toHaveText(/^I reviewed the form/);
+  await notes.fill('OJT Zoom Orientation and Welcoming to Lean Tech and Owner Introduction.\nTalk about tasks/projects and expectations on work (POS and sprints per milestones).\nWhat are the expected deliverables & other concerns about the workplace and work hours.');
+  await page.getByRole('button', { name: /Re-organize note/ }).click();
+  await expect(narrative).toHaveText(/^I joined the OJT orientation on Zoom/);
+  await expect(narrative).toContainText('Lean Tech');
+  await expect(narrative).toContainText('POS');
+  await expect(narrative).toContainText('deliverables');
+  await expect(narrative).not.toContainText('This activity formed part');
 });
