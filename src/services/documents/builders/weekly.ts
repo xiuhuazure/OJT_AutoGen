@@ -8,6 +8,7 @@ import { formatHours, formatTime12 } from '@/services/time/hours';
 import type { AccomplishmentContent, DigestContent, JournalReflection, WeekData, WeekDay } from '@/services/narrative/weekly';
 import { splitParagraphs } from '@/services/narrative/text';
 import { dailyStory } from '@/services/narrative/dailyStory';
+import { richRuns, plainRichText } from '../richText';
 import { infoTable, type AcademicDocument, type Block } from '../model';
 import type { DocumentFormatSettings, Placement, Schedule, StudentProfile } from '@/types/domain';
 
@@ -20,6 +21,8 @@ export interface DocContext {
   schedule: Schedule | null;
   format: DocumentFormatSettings;
   logo?: { bytes: Uint8Array; mime: string } | null;
+  headerLogos?: import('../model').AcademicDocument['headerLogos'];
+  fontFiles?: import('../model').AcademicDocument['fontFiles'];
 }
 
 export interface JournalFigure {
@@ -68,11 +71,18 @@ function sign(c: DocContext): Block {
 }
 
 /** Six-field daily section for a working day. */
-function dailyFields(d: WeekDay): Block[] {
-  return dailyStory(d.narrative, d.reflection).map((content) => ({ t: 'para', content, indent: true }));
+function dailyFields(d: WeekDay, figures: Array<JournalFigure & { number: number }> = []): Block[] {
+  const paragraphs = dailyStory(d.narrative, d.reflection);
+  if (figures.length && paragraphs.length) paragraphs[0] = `${figures.map((f) => `In Figure ${f.number} shows ${plainRichText(f.caption).replace(/[.!?]+$/, '')}.`).join(' ')} ${paragraphs[0]}`;
+  return paragraphs.map((content) => ({ t: 'para', content: richRuns(content), indent: true }));
 }
 
 export function buildWeeklyJournal(c: DocContext, data: WeekData, reflection: JournalReflection, figures: JournalFigure[] = []): AcademicDocument {
+  let figureNumber = 0;
+  const dayContent = (d: WeekDay): Block[] => {
+    const selected = figures.filter((f) => f.date === d.date).map((f) => ({ ...f, number: ++figureNumber }));
+    return [...selected.map((f): Block => ({ t: 'figure', number: f.number, bytes: f.bytes, mime: f.mime, widthIn: 4.5, caption: f.caption, narration: '' })), ...dailyFields(d, selected)];
+  };
   const blocks: Block[] = [
     { t: 'title', text: 'WEEKLY TRAINING JOURNAL', subtitle: 'ON-THE-JOB TRAINING/PRACTICUM' },
     { t: 'heading', level: 2, text: 'Student Information' },
@@ -98,8 +108,7 @@ export function buildWeeklyJournal(c: DocContext, data: WeekData, reflection: Jo
     for (const d of data.days) {
       blocks.push({ t: 'heading', level: 2, text: dayHeading(d) });
       if (d.isWork && d.confirmed) {
-        blocks.push(...dailyFields(d));
-        for (const f of figures.filter((x) => x.date === d.date)) blocks.push({ t: 'figure', number: ++fig, bytes: f.bytes, mime: f.mime, widthIn: 4.5, caption: f.caption, narration: f.narration });
+        blocks.push(...dayContent(d));
       }
       else if (d.statusLabel) blocks.push({ t: 'para', content: `${formatLong(d.date)}: ${d.statusLabel}${d.nonWorkingReason ? ` (${d.nonWorkingReason})` : ''}.`, italic: true });
     }
@@ -109,11 +118,7 @@ export function buildWeeklyJournal(c: DocContext, data: WeekData, reflection: Jo
     for (const d of data.days) {
       blocks.push({ t: 'heading', level: 2, text: dayHeading(d) });
       if (d.isWork && d.confirmed) {
-        blocks.push(...dailyFields(d));
-        for (const f of figures.filter((x) => x.date === d.date)) {
-          fig++;
-          blocks.push({ t: 'figure', number: fig, bytes: f.bytes, mime: f.mime, widthIn: 4.5, caption: f.caption, narration: f.narration });
-        }
+        blocks.push(...dayContent(d));
       } else if (d.isWork) {
         blocks.push({ t: 'para', content: 'This training day has not been confirmed yet. Confirm the daily record before exporting the final journal.', italic: true });
       } else {
@@ -136,6 +141,8 @@ export function buildWeeklyJournal(c: DocContext, data: WeekData, reflection: Jo
 
   return {
     footerTitle: `Weekly Training Journal – Week ${data.week}`,
+    headerLogos: c.headerLogos,
+    fontFiles: c.fontFiles,
     headerLines: headerLines(c),
     logo: c.logo,
     format: c.format,

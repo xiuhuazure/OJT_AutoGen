@@ -1,0 +1,31 @@
+import { expect, it } from 'vitest';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { buildWeeklyJournal, type DocContext } from '@/services/documents/builders/weekly';
+import { DEFAULT_DOCUMENT_FORMAT } from '@/services/db/repo';
+import { defaultHeaderLogos } from '@/services/documents/branding';
+import { composeDailyNarrative } from '@/services/narrative/compose';
+import { expandOfflineStory } from '@/services/narrative/longForm';
+import { renderPdf, setPdfEngine, buildPdfDefinition } from '@/services/documents/render/pdf';
+import { renderHtml } from '@/services/documents/render/text';
+import { nodePdfEngine } from '../helpers/pdfNode';
+import type { WeekData } from '@/services/narrative/weekly';
+
+it('renders the journal header, leading figures and formatted story for layout inspection', async () => {
+  setPdfEngine(await nodePdfEngine());
+  const note = 'First online meet Orientation\nDiscussed about Projects and works to be assigned\nStart the initial draft of planning for the system improvement.';
+  const base = composeDailyNarrative({ note, facts: [], detail: 'detailed' });
+  const story = expandOfflineStory(note, base.narrative, base.reflection);
+  const context = { profile: { full_name: 'Layout Test Student', institution: 'PHINMA UPang College Urdaneta', degree_program: 'BS Information Technology' }, placement: { company_name: 'Layout Test Host', supervisor_name: 'Supervisor' }, format: DEFAULT_DOCUMENT_FORMAT, schedule: null, headerLogos: defaultHeaderLogos() } as DocContext;
+  const days = ['2026-12-14', '2026-12-15'].map((date, i) => ({ date, dayNumber: i + 1, isWork: true, confirmed: true, narrative: story.narrative.replace('I attended', '**I attended**'), reflection: story.reflection, hours: 8 }));
+  const data = { week: 1, start: '2026-12-14', end: '2026-12-18', totalHours: 16, days } as WeekData;
+  const doc = buildWeeklyJournal(context, data, { summaryOfActivities: 'I attended orientation and began planning.', technicalCompetencies: '', professionalDevelopment: '', challenges: '', plans: [], summary: '' }, days.map((d) => ({ date: d.date, bytes: new Uint8Array(readFileSync('public/branding/upang-urdaneta.png')), mime: 'image/png', caption: 'Sample orientation image (layout check only)', narration: '', evidenceId: d.date })));
+  const dd = buildPdfDefinition(doc) as any;
+  expect(dd.header().stack[0].columns[0].fit).toEqual([50, 46]);
+  expect(doc.headerLogos?.find((logo) => logo.name === 'PHINMA')?.side).toBe('right');
+  const html = renderHtml(doc);
+  expect(html.indexOf('<figure>')).toBeLessThan(html.indexOf('In Figure 1 shows'));
+  expect(html).toContain('font-weight:bold');
+  mkdirSync('tmp/pdfs', { recursive: true });
+  writeFileSync('tmp/pdfs/journal-layout.pdf', await renderPdf(doc));
+  writeFileSync('tmp/pdfs/journal-layout.html', html);
+});

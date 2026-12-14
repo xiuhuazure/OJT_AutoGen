@@ -218,6 +218,11 @@ table.data tr:last-child td { border-bottom: 0; }
 .choice:hover { border-color: var(--green); }
 .choice h3 { font-size: 15px; margin-bottom: 6px; }
 .prosebox { font-family: 'Times New Roman', Times, serif; font-size: 15px; line-height: 1.7; background: #fcfcfa; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; }
+.rich-editor { min-height: 220px; max-height: 620px; overflow-y: auto; border: 1px solid #cbd5df; border-radius: 10px; padding: 16px; background: white; font: 12pt/1.65 Tahoma, sans-serif; white-space: pre-wrap; }
+.rich-editor p { margin: 0 0 14px; }
+.rich-editor[aria-readonly="true"] { background: #f7f9fb; }
+.rich-narrative .row { flex-wrap: wrap; }
+.prosebox { font-family: Tahoma, sans-serif; }
 .kbd { font-family: ui-monospace, monospace; font-size: 12px; background: #f1f3f6; border-radius: 5px; padding: 1px 5px; }
 .path { font-family: ui-monospace, monospace; font-size: 12px; word-break: break-all; }
 

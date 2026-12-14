@@ -35,7 +35,7 @@ export async function renderDocx(doc: AcademicDocument): Promise<Uint8Array> {
   const runs = (i: Inline, base: { bold?: boolean; italics?: boolean; size?: number; color?: string } = {}): ParagraphChild[] =>
     typeof i === 'string'
       ? [new TextRun({ text: i, font, size: base.size ?? size, bold: base.bold, italics: base.italics, color: base.color })]
-      : i.map((r) => new TextRun({ text: r.text, font, size: base.size ?? size, bold: r.bold ?? base.bold, italics: r.italic ?? base.italics, underline: r.underline ? {} : undefined }));
+      : i.map((r) => new TextRun({ text: r.text, font, size: r.size ? r.size * 2 : base.size ?? size, bold: r.bold ?? base.bold, italics: r.italic ?? base.italics, underline: r.underline ? {} : undefined }));
 
   const thin = { style: BorderStyle.SINGLE, size: 4, color: '000000' };
   const borders = { top: thin, bottom: thin, left: thin, right: thin, insideHorizontal: thin, insideVertical: thin };
@@ -67,6 +67,7 @@ export async function renderDocx(doc: AcademicDocument): Promise<Uint8Array> {
         break;
       case 'para':
         para({
+          keepLines: true,
           alignment: align(b.align ?? (f.justify ? 'justify' : 'left')),
           indent: b.indent && f.firstLineIndent ? { firstLine: 720 } : undefined,
           spacing: { ...spacing, after: b.spaceAfter != null ? b.spaceAfter * TWIP_PER_PT : 120 },
@@ -119,7 +120,7 @@ export async function renderDocx(doc: AcademicDocument): Promise<Uint8Array> {
       case 'figure': {
         const info = imageSize(b.bytes);
         const maxW = Math.min(b.widthIn * 72, contentPt);
-        const dim = fitImage(b.bytes, maxW, 300);
+        const dim = fitImage(b.bytes, maxW, 220);
         if (info) {
           para({
             alignment: AlignmentType.CENTER,
@@ -130,7 +131,7 @@ export async function renderDocx(doc: AcademicDocument): Promise<Uint8Array> {
         }
         para({
           alignment: AlignmentType.CENTER,
-          keepNext: !!b.narration,
+          keepNext: true,
           spacing: { after: 80 },
           children: [new TextRun({ text: `Figure ${b.number}. `, bold: true, font, size: size - 2 }), new TextRun({ text: b.caption, italics: true, font, size: size - 2 })],
         });
@@ -188,7 +189,7 @@ export async function renderDocx(doc: AcademicDocument): Promise<Uint8Array> {
     return [new Paragraph({ alignment: align(a), children: runs(i, base) })];
   }
 
-  const headerChildren: Paragraph[] = doc.headerLines.length
+  let headerChildren: Array<Paragraph | Table> = doc.headerLines.length
     ? [
         new Paragraph({
           alignment: AlignmentType.LEFT,
@@ -205,6 +206,24 @@ export async function renderDocx(doc: AcademicDocument): Promise<Uint8Array> {
         }),
       ]
     : [];
+
+  if (doc.headerLogos?.length) {
+    const none = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+    const logoRuns = (side: 'left' | 'right') => doc.headerLogos!.filter((l) => l.side === side && imageSize(l.bytes)).map((l) => {
+      const d = fitImage(l.bytes, side === 'left' ? 50 : 42, 46);
+      return new ImageRun({ type: imageSize(l.bytes)!.type, data: l.bytes, transformation: { width: Math.round(d.width * 96 / 72), height: Math.round(d.height * 96 / 72) } });
+    });
+    const widths = [1200, contentTwips - 3360, 2160];
+    headerChildren = [new Table({
+      width: { size: contentTwips, type: WidthType.DXA }, columnWidths: widths, layout: TableLayoutType.FIXED,
+      borders: { top: none, bottom: thin, left: none, right: none, insideHorizontal: none, insideVertical: none },
+      rows: [new TableRow({ children: [
+        new TableCell({ width: { size: widths[0], type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ children: logoRuns('left') })] }),
+        new TableCell({ width: { size: widths[1], type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER, children: doc.headerLines.map((l, i) => new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 30 }, children: runs(l, { bold: i === 0, size: i === 0 ? 18 : 16 }) })) }),
+        new TableCell({ width: { size: widths[2], type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER, children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: logoRuns('right') })] }),
+      ] })],
+    })];
+  }
 
   const footer = new Footer({
     children: [
@@ -241,7 +260,7 @@ export async function renderDocx(doc: AcademicDocument): Promise<Uint8Array> {
         properties: {
           page: {
             size: { width: pageW, height: pageH, orientation: doc.landscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT },
-            margin: { top: margin, bottom: margin, left: margin, right: margin, header: 500, footer: 500 },
+            margin: { top: doc.headerLogos?.length ? Math.max(margin, 1920) : margin, bottom: margin, left: margin, right: margin, header: 400, footer: 500 },
           },
         },
         headers: { default: new Header({ children: headerChildren }) },

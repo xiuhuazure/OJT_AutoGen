@@ -11,6 +11,7 @@ export interface Run {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  size?: number;
 }
 
 export type Inline = string | Run[];
@@ -46,6 +47,8 @@ export interface AcademicDocument {
   /** text-only institutional header lines (never a fabricated logo) */
   headerLines: string[];
   logo?: { bytes: Uint8Array; mime: string } | null;
+  headerLogos?: Array<{ bytes: Uint8Array; mime: string; side: 'left' | 'right'; name: string }>;
+  fontFiles?: Partial<Record<'normal' | 'bold' | 'italics' | 'bolditalics', Uint8Array>>;
   format: DocumentFormatSettings;
   landscape?: boolean;
   blocks: Block[];

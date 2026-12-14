@@ -3,6 +3,7 @@ import { dailyStory, dailyStoryIssues } from '@/services/narrative/dailyStory';
 import { composeDailyNarrative } from '@/services/narrative/compose';
 import { buildWeeklyJournal, type DocContext } from '@/services/documents/builders/weekly';
 import type { WeekData, JournalReflection } from '@/services/narrative/weekly';
+import { inlineText } from '@/services/documents/model';
 
 describe('daily story format', () => {
   it('requires the student’s first-person voice in both work and reflection', () => {
@@ -36,7 +37,7 @@ describe('daily story format', () => {
     expect(result.narrative).not.toMatch(/tested|fixed|completed|hard work/i);
     expect(result.flags.length).toBeGreaterThan(0);
   });
-  it.each(['compact', 'full'])('places each photo after its own daily story in the %s journal', (variant) => {
+  it.each(['compact', 'full'])('places each photo above its own daily story and references the figure in the %s journal', (variant) => {
     const context = { profile: { full_name: 'Student', institution: 'School' }, placement: { company_name: 'Host' }, schedule: null, format: { institutionHeader: 'School', journalVariant: variant } } as DocContext;
     const data = { week: 1, start: '2026-12-14', end: '2026-12-18', totalHours: 16, days: [
       { date: '2026-12-14', dayNumber: 1, isWork: true, confirmed: true, narrative: 'I checked the form. I tested the buttons.', reflection: 'I learned to check each button.' },
@@ -47,8 +48,11 @@ describe('daily story format', () => {
     const doc = buildWeeklyJournal(context, data, reflection, figures);
     const firstPhoto = doc.blocks.findIndex((b) => b.t === 'figure' && b.caption === 'Photo 1');
     const secondHeading = doc.blocks.findIndex((b) => b.t === 'heading' && b.text.includes('DAY 2'));
-    const before = doc.blocks[firstPhoto - 1];
-    expect(before.t === 'para' && before.content).toBe('I learned to check each button.');
+    const after = doc.blocks[firstPhoto + 1];
+    expect(after.t === 'para' && inlineText(after.content)).toMatch(/^In Figure 1 shows Photo 1\. I checked/);
+    const secondPhoto = doc.blocks.findIndex((b) => b.t === 'figure' && b.number === 2);
+    const secondStory = doc.blocks[secondPhoto + 1];
+    expect(secondStory.t === 'para' && inlineText(secondStory.content)).toMatch(/^In Figure 2 shows Photo 2\./);
     expect(firstPhoto).toBeLessThan(secondHeading);
     expect(doc.blocks.filter((b) => b.t === 'figure')).toHaveLength(2);
   });

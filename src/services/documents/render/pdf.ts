@@ -23,9 +23,18 @@ export async function browserPdfEngine(): Promise<PdfEngine> {
   pdfMake.addFontContainer(times.default ?? times);
   pdfMake.addFontContainer(helv.default ?? helv);
   return async (dd) => {
+    registerDocumentFonts(pdfMake, dd);
     const buf = await pdfMake.createPdf(dd).getBuffer();
     return buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   };
+}
+
+export function registerDocumentFonts(pdfMake: any, definition: Record<string, unknown>): void {
+  const files = definition.__fontFiles as Record<string, string> | undefined;
+  if (!files) return;
+  if (pdfMake.addVirtualFileSystem) pdfMake.addVirtualFileSystem(files);
+  else for (const [name, bytes] of Object.entries(files)) pdfMake.sharedVirtualfs.writeFileSync(name, bytes, 'base64');
+  pdfMake.addFonts({ Tahoma: { normal: 'Tahoma-normal.ttf', bold: 'Tahoma-bold.ttf', italics: 'Tahoma-italics.ttf', bolditalics: 'Tahoma-bolditalics.ttf' } });
 }
 
 async function getEngine(): Promise<PdfEngine> {
@@ -53,7 +62,8 @@ export function winAnsi(s: string): string {
 
 export function buildPdfDefinition(doc: AcademicDocument): Record<string, unknown> {
   const f = doc.format;
-  const font = f.bodyFont === 'Times New Roman' ? 'Times' : 'Helvetica';
+  const tahomaReady = ['normal', 'bold', 'italics', 'bolditalics'].every((style) => doc.fontFiles?.[style as keyof typeof doc.fontFiles]?.length);
+  const font = f.bodyFont === 'Tahoma' && tahomaReady ? 'Tahoma' : f.bodyFont === 'Times New Roman' ? 'Times' : 'Helvetica';
   const accent = f.accent || '#26365C';
   const [pw, ph] = PAPER_SIZES_PT[f.paper];
   const pageW = doc.landscape ? ph : pw;
@@ -63,7 +73,7 @@ export function buildPdfDefinition(doc: AcademicDocument): Record<string, unknow
   const jlh = Math.max(1, f.journalLineSpacing * 0.95);
   const align = (a?: string) => a ?? (f.justify ? 'justify' : 'left');
 
-  const text = (i: Inline): any => (typeof i === 'string' ? winAnsi(i) : i.map((r) => ({ text: winAnsi(r.text), bold: r.bold, italics: r.italic, decoration: r.underline ? 'underline' : undefined })));
+  const text = (i: Inline): any => (typeof i === 'string' ? winAnsi(i) : i.map((r) => ({ text: winAnsi(r.text), bold: r.bold, italics: r.italic, fontSize: r.size, decoration: r.underline ? 'underline' : undefined })));
 
   const content: any[] = [];
   for (const b of doc.blocks) content.push(...block(b));
@@ -96,6 +106,7 @@ export function buildPdfDefinition(doc: AcademicDocument): Record<string, unknow
             fontSize: b.size ?? f.bodySize,
             italics: b.italic,
             lineHeight: lh,
+            unbreakable: (typeof b.content === 'string' ? b.content.length : b.content.reduce((sum, r) => sum + r.text.length, 0)) < 1800,
             leadingIndent: b.indent && f.firstLineIndent ? 36 : 0,
             margin: [0, 0, 0, b.spaceAfter ?? 6],
           },
@@ -154,7 +165,7 @@ export function buildPdfDefinition(doc: AcademicDocument): Record<string, unknow
       }
       case 'figure': {
         const ok = imageSize(b.bytes);
-        const dim = fitImage(b.bytes, Math.min(b.widthIn * 72, contentW), 300);
+        const dim = fitImage(b.bytes, Math.min(b.widthIn * 72, contentW), 220);
         return [
           {
             stack: [
@@ -201,10 +212,13 @@ export function buildPdfDefinition(doc: AcademicDocument): Record<string, unknow
           {
             columns: [
               ...(doc.logo && imageSize(doc.logo.bytes) ? [{ image: dataUrl(doc.logo.bytes, doc.logo.mime), fit: [36, 36], width: 42 }] : []),
+              ...(doc.headerLogos?.filter((l) => l.side === 'left' && imageSize(l.bytes)).map((l) => ({ image: dataUrl(l.bytes, l.mime), fit: [50, 46], width: 58 })) ?? []),
               {
                 width: '*',
                 stack: doc.headerLines.map((l, i) => ({ text: winAnsi(l), fontSize: i === 0 ? 10 : 8, bold: i === 0, color: i === 0 ? accent : '#555555' })),
+                alignment: doc.headerLogos?.length ? 'center' : 'left',
               },
+              ...(doc.headerLogos?.length ? [{ width: 100, columns: doc.headerLogos.filter((l) => l.side === 'right' && imageSize(l.bytes)).map((l) => ({ image: dataUrl(l.bytes, l.mime), fit: [42, 46], width: 48, alignment: 'right' })) }] : []),
             ],
           },
           { canvas: [{ type: 'line', x1: 0, y1: 4, x2: contentW, y2: 4, lineWidth: 0.8, lineColor: accent }] },
@@ -215,7 +229,8 @@ export function buildPdfDefinition(doc: AcademicDocument): Record<string, unknow
   return {
     pageSize: { width: pw, height: ph },
     pageOrientation: doc.landscape ? 'landscape' : 'portrait',
-    pageMargins: [m, Math.max(m, doc.headerLines.length ? 72 : m), m, m],
+    pageMargins: [m, Math.max(m, doc.headerLogos?.length ? 96 : doc.headerLines.length ? 72 : m), m, m],
+    ...(font === 'Tahoma' ? { __fontFiles: Object.fromEntries(Object.entries(doc.fontFiles!).map(([style, bytes]) => [`Tahoma-${style}.ttf`, dataUrl(bytes!, 'font/ttf').split(',')[1]])) } : {}),
     info: { title: winAnsi(doc.meta.title), subject: winAnsi(doc.meta.subject ?? ''), author: winAnsi(doc.meta.author ?? ''), creator: 'OJT AutoGen' },
     defaultStyle: { font, fontSize: f.bodySize, color: '#111111' },
     header,

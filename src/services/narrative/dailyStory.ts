@@ -15,6 +15,8 @@ export function dailyStory(narrative: string, reflection: string): string[] {
   const ending = reflection.trim();
   let body = narrative.trim();
   if (ending && body.endsWith(ending)) body = body.slice(0, -ending.length).trim();
+  const existing = splitParagraphs(body);
+  if (ending && existing.length >= 2 && existing.length <= 3) return [...existing, splitParagraphs(ending).join(' ')];
   const sentences = splitParagraphs(body).flatMap(splitSentences);
   const paragraphs: string[] = [];
   if (sentences.length) {

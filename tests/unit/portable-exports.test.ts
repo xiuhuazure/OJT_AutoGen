@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { renderHtml, renderText } from '../../src/services/documents/render/text';
 import type { AcademicDocument } from '../../src/services/documents/model';
+import { DEFAULT_DOCUMENT_FORMAT } from '@/services/db/repo';
 
 describe('portable document exports', () => {
   const doc = {
-    headerLines: ['Training journal'], meta: { title: 'Work <notes>' },
+    headerLines: ['Training journal'], meta: { title: 'Work <notes>' }, format: DEFAULT_DOCUMENT_FORMAT,
     blocks: [
       { t: 'field', label: 'Activities', paragraphs: ['Built a form & checked it.'] },
       { t: 'table', header: true, columns: [{ header: 'Date' }], rows: [['2026-12-13']] },

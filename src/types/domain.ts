@@ -305,7 +305,9 @@ export interface WorkspaceSettings {
 export interface DocumentFormatSettings {
   paper: 'A4' | 'LETTER' | 'LEGAL';
   marginInches: number;
-  bodyFont: 'Times New Roman' | 'Arial' | 'Calibri';
+  bodyFont: 'Times New Roman' | 'Arial' | 'Calibri' | 'Tahoma';
+  headerLogoIds?: Partial<Record<'upang' | 'phinma' | 'cite', string>>;
+  tahomaFontIds?: Partial<Record<'normal' | 'bold' | 'italics' | 'bolditalics', string>>;
   bodySize: number;
   lineSpacing: number; // 1, 1.15, 1.5, 2
   journalLineSpacing: number;

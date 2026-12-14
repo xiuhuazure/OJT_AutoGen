@@ -21,6 +21,8 @@ import {
 import { DocumentExporter, type ExportResult } from '@/services/documents/exporter';
 import type { AttendanceRecord } from '@/types/domain';
 import { dailyStoryIssues } from '@/services/narrative/dailyStory';
+import { defaultHeaderLogos } from '@/services/documents/branding';
+import { renderHtml } from '@/services/documents/render/text';
 
 export type WeeklyDocType = 'journal' | 'digest' | 'dtr' | 'accomplishment';
 
@@ -73,6 +75,22 @@ export class WeeklyService {
 
   async docContextWithLogo(): Promise<DocContext> {
     const c = this.docContext();
+    c.headerLogos = defaultHeaderLogos();
+    for (const [key, id] of Object.entries(c.format.headerLogoIds ?? {})) {
+      const file = id ? this.repo.file(id) : null;
+      if (file) {
+        const bytes = await this.ws.readFile(file.rel_path);
+        const name = key === 'upang' ? 'UPang Urdaneta' : key === 'phinma' ? 'PHINMA' : 'CITE';
+        c.headerLogos = c.headerLogos.filter((logo) => logo.name !== name);
+        c.headerLogos.push({ bytes, mime: file.mime, side: key === 'upang' ? 'left' : 'right', name });
+      }
+    }
+    c.headerLogos.sort((a, b) => (a.name === 'PHINMA' ? -1 : b.name === 'PHINMA' ? 1 : 0));
+    c.fontFiles = {};
+    for (const [style, id] of Object.entries(c.format.tahomaFontIds ?? {})) {
+      const file = id ? this.repo.file(id) : null;
+      if (file) c.fontFiles[style as keyof typeof c.fontFiles] = await this.ws.readFile(file.rel_path);
+    }
     if (c.format.logoFileId) {
       const f = this.repo.file(c.format.logoFileId);
       if (f) c.logo = { bytes: await this.ws.readFile(f.rel_path).catch(() => new Uint8Array()), mime: f.mime };
@@ -323,6 +341,12 @@ export class WeeklyService {
       : which === 'dtr' ? buildDtr(c, this.dtrPeriodForWeek(data))
       : buildAccomplishmentReport(c, data, drafts.accomplishment);
     return renderPdf(doc);
+  }
+
+  async journalHtml(week: number): Promise<string> {
+    const data = this.data(week);
+    const c = await this.docContextWithLogo();
+    return renderHtml(buildWeeklyJournal(c, data, this.drafts(week).reflection, await this.journalFigures(data)));
   }
 
   /** Weeks from the OJT start to the latest of today / last record / projected end. */

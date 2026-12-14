@@ -11,11 +11,12 @@ import { setQuery, useRoute } from '@/state/router';
 import { AI_SECRET_KEY, DEFAULT_ANTHROPIC_MODEL } from '@/services/ai/provider';
 import { DEFAULT_DOCUMENT_FORMAT } from '@/services/db/repo';
 import { nowIso } from '@/services/db/sqlite';
+import { imageSize } from '@/services/documents/render/image';
 import type { ReminderSetting } from '@/services/reminders/engine';
 import type { EmailSettings } from '@/services/reminders/scheduler';
 import type { AISettings, DocumentFormatSettings, EvidenceCadenceSettings, QuietHours, WritingPreferences } from '@/types/domain';
 import { PlacementFields, ProfileFields, ScheduleFields, placementDraft, profileDraft, saveSchedule, scheduleDraft } from '@/components/forms';
-import { Card, Field, Notice, PageHead, Pill, Switch, Tabs, useAsync, Modal } from '@/components/ui';
+import { Card, Field, FileButton, Notice, PageHead, Pill, Switch, Tabs, useAsync, Modal } from '@/components/ui';
 
 type Tab = 'profile' | 'schedule' | 'documents' | 'reminders' | 'email' | 'ai' | 'evidence' | 'checklists' | 'data';
 
@@ -74,21 +75,34 @@ function DocumentsTab() {
   const s = useServices();
   const [f, setF] = useState<DocumentFormatSettings>(s.repo.documentFormat());
   const [w, setW] = useState<WritingPreferences>(s.repo.writingPreferences());
+  const uploadAsset = (kind: 'logo' | 'font', key: string, name: string, bytes: Uint8Array) => act(async () => {
+    if (kind === 'logo' && !imageSize(bytes)) throw new Error('Choose a valid PNG or JPEG logo.');
+    if (kind === 'font' && !(bytes.length > 12 && ((bytes[0] === 0 && bytes[1] === 1) || String.fromCharCode(...bytes.slice(0, 4)) === 'OTTO' || String.fromCharCode(...bytes.slice(0, 4)) === 'true'))) throw new Error('Choose a valid TTF or OTF font file.');
+    const { file } = await s.ws.storeOriginal('00_Profile_and_Settings/Document_Assets', name, bytes);
+    const next = kind === 'logo' ? { ...f, headerLogoIds: { ...f.headerLogoIds, [key]: file.id } } : { ...f, tahomaFontIds: { ...f.tahomaFontIds, [key]: file.id } };
+    setF(next); s.repo.setSetting('document_format', next); await s.db.flush();
+  }, 'Document asset saved. Export again to use it.');
   return (
     <div className="grid g2">
       <Card title="Academic document format" right={<button className="linkbtn" onClick={() => setF(DEFAULT_DOCUMENT_FORMAT)}>Reset to standard</button>}>
         <div className="formgrid">
           <Field label="Paper"><select value={f.paper} onChange={(e) => setF({ ...f, paper: e.target.value as DocumentFormatSettings['paper'] })}><option>A4</option><option>LETTER</option><option>LEGAL</option></select></Field>
           <Field label="Margins (inches)"><input type="number" step={0.25} min={0.5} max={2} value={f.marginInches} onChange={(e) => setF({ ...f, marginInches: Number(e.target.value) })} /></Field>
-          <Field label="Body font"><select value={f.bodyFont} onChange={(e) => setF({ ...f, bodyFont: e.target.value as DocumentFormatSettings['bodyFont'] })}><option>Times New Roman</option><option>Arial</option><option>Calibri</option></select></Field>
+          <Field label="Body font"><select value={f.bodyFont} onChange={(e) => setF({ ...f, bodyFont: e.target.value as DocumentFormatSettings['bodyFont'] })}><option>Tahoma</option><option>Times New Roman</option><option>Arial</option><option>Calibri</option></select></Field>
           <Field label="Font size"><input type="number" min={10} max={14} value={f.bodySize} onChange={(e) => setF({ ...f, bodySize: Number(e.target.value) })} /></Field>
           <Field label="Line spacing"><select value={f.lineSpacing} onChange={(e) => setF({ ...f, lineSpacing: Number(e.target.value) })}>{[1, 1.15, 1.5, 2].map((x) => <option key={x} value={x}>{x}</option>)}</select></Field>
           <Field label="Journal variant"><select value={f.journalVariant} onChange={(e) => setF({ ...f, journalVariant: e.target.value as DocumentFormatSettings['journalVariant'] })}><option value="detailed">Detailed</option><option value="compact">Compact</option></select></Field>
-          <Field label="Institution header text (optional)" className="full" hint="Text only. No logo is generated; add an official logo only if you are authorized to use it."><input value={f.institutionHeader} onChange={(e) => setF({ ...f, institutionHeader: e.target.value })} /></Field>
+          <Field label="Header on every page" className="full" hint="School and department; use a new line for each."><textarea rows={3} value={f.institutionHeader} onChange={(e) => setF({ ...f, institutionHeader: e.target.value })} /></Field>
         </div>
         <label className="small row"><input type="checkbox" checked={f.justify} onChange={(e) => setF({ ...f, justify: e.target.checked })} /> Justify body text</label>
         <label className="small row"><input type="checkbox" checked={f.firstLineIndent} onChange={(e) => setF({ ...f, firstLineIndent: e.target.checked })} /> Indent first line of paragraphs</label>
         <button className="btn primary mt" onClick={() => act(() => s.repo.setSetting('document_format', f), 'Document format saved.')}>Save format</button>
+        <div className="divider" /><h3>Page header logos</h3>
+        <p className="small">UPang Urdaneta is on the left; PHINMA and CITE are on the right. The school and PHINMA logos are included from the official school portal. Upload the official CITE logo to complete the header, or replace either supplied logo.</p>
+        <div className="stack">{(['upang', 'phinma', 'cite'] as const).map((key) => <div className="row" key={key}><FileButton label={`Upload ${key === 'upang' ? 'UPang Urdaneta' : key.toUpperCase()} logo`} accept="image/png,image/jpeg" onFile={(name, bytes) => uploadAsset('logo', key, name, bytes)} />{f.headerLogoIds?.[key] && <Pill tone="green">Uploaded</Pill>}</div>)}</div>
+        <div className="divider" /><h3>Tahoma for downloaded PDFs</h3>
+        <p className="small">Word and the editor use Tahoma directly. Downloaded PDFs need embedded font files: upload the four Tahoma styles you are allowed to use. Until all four are supplied, PDF uses Helvetica; Word keeps Tahoma. Uploads stay in your own workspace.</p>
+        <div className="stack">{(['normal', 'bold', 'italics', 'bolditalics'] as const).map((style) => <div className="row" key={style}><FileButton label={`Tahoma ${style === 'normal' ? 'regular' : style}`} accept=".ttf,.otf" onFile={(name, bytes) => uploadAsset('font', style, name, bytes)} />{f.tahomaFontIds?.[style] && <Pill tone="green">Uploaded</Pill>}</div>)}</div>
       </Card>
       <Card title="Writing preferences">
         <Field label="Narrative detail"><select value={w.detail_level} onChange={(e) => setW({ ...w, detail_level: e.target.value as WritingPreferences['detail_level'] })}><option value="concise">Concise</option><option value="standard">Standard</option><option value="detailed">Detailed</option></select></Field>

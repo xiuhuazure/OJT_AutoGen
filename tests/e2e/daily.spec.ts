@@ -30,8 +30,8 @@ test('real records: onboarding → daily log → confirm → calendar block neve
   await page.getByRole('button', { name: /Organize into journal/ }).click();
   await toast(page, /Journal narrative drafted/);
   const narrative = page.getByLabel('Journal narrative');
-  await expect(narrative).not.toHaveValue('');
-  expect(await narrative.inputValue()).toMatch(/navbar|navigation/i);
+  await expect(narrative).not.toHaveText('');
+  expect(await narrative.innerText()).toMatch(/navbar|navigation/i);
 
   await page.getByRole('button', { name: /Confirm day/ }).click();
   await toast(page, /Day confirmed/);

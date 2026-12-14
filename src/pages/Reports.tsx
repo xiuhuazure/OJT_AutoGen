@@ -41,6 +41,7 @@ export function Reports() {
         </select>
         <button className="btn small" aria-label="Next week" disabled={week >= weeks[weeks.length - 1]} onClick={() => setQuery({ week: String(week + 1) })}><ChevronRight size={15} /></button>
       </PageHead>
+      {s.repo.documentFormat().bodyFont === 'Tahoma' && Object.keys(s.repo.documentFormat().tahomaFontIds ?? {}).length < 4 && <Notice>Word exports use Tahoma. PDF currently uses Helvetica until the Tahoma font files are added in Settings → Documents.</Notice>}
       <div className="export-guide"><p><b>Your weekly handoff:</b> review the journal and its photos, export, then send the PDF to your OJT adviser. Downloads & Backups keeps Word, PDF, TXT and HTML copies. Upload the Word copy to Google Docs for collaborative editing.</p></div>
       <Tabs<Tab>
         tabs={[['overview', 'Weekly journal'], ['journal', 'Edit journal'], ['dtr', 'DTR copies'], ['accomplishment', 'Final report'], ['digest', 'Optional summary']]}
@@ -192,6 +193,18 @@ function DraftTab({ week, doc }: { week: number; doc: Exclude<Tab, 'overview' | 
   const [loading, setLoading] = useState(false);
   const fields = (doc === 'journal' ? REFLECTION_FIELDS : doc === 'digest' ? DIGEST_FIELDS : ACC_FIELDS) as unknown as Array<FieldSpec<Record<string, unknown>>>;
   const dirty = JSON.stringify(v) !== JSON.stringify(initial);
+  const printJournal = () => {
+    const popup = window.open('', '_blank');
+    if (!popup) { useApp.getState().toast('Allow the print window to open, then try again.', 'error'); return; }
+    void act(async () => {
+      if (dirty) s.weekly.saveDraft(week, key, v);
+      const html = await s.weekly.journalHtml(week);
+      popup.document.open(); popup.document.write(html); popup.document.close();
+      await Promise.all(Array.from(popup.document.images).map((img) => img.complete ? Promise.resolve() : new Promise<void>((resolve) => { img.onload = () => resolve(); img.onerror = () => resolve(); })));
+      await popup.document.fonts.ready;
+      popup.focus(); popup.print();
+    });
+  };
   const preview = async () => {
     setLoading(true);
     if (dirty) s.weekly.saveDraft(week, key, v);
@@ -242,7 +255,7 @@ function DraftTab({ week, doc }: { week: number; doc: Exclude<Tab, 'overview' | 
           <button className="btn small" onClick={() => act(() => { const d = s.weekly.drafts(week, { regenerate: [key] }); setV(d[key] as unknown as Record<string, unknown>); }, 'Regenerated from your confirmed records.')}><RefreshCw size={13} /> Regenerate</button>
         </div>
       </Card>
-      <Card title="Document preview" right={<><button className="btn small" disabled={loading} onClick={preview}><Eye size={13} /> {loading ? 'Rendering…' : pdf ? 'Refresh' : 'Preview'}</button>{doc !== 'accomplishment' && <button className="btn small primary" onClick={() => act(async () => { if (dirty) s.weekly.saveDraft(week, key, v); return s.weekly.exportWeek(week, [doc as WeeklyDocType]); }, 'Exported as DOCX and PDF.')}><Download size={13} /> Export</button>}</>}>
+      <Card title="Document preview" right={<><button className="btn small" disabled={loading} onClick={preview}><Eye size={13} /> {loading ? 'Rendering…' : pdf ? 'Refresh' : 'Preview'}</button>{doc === 'journal' && <button className="btn small" onClick={printJournal}>Print / Save PDF with local fonts</button>}{doc !== 'accomplishment' && <button className="btn small primary" onClick={() => act(async () => { if (dirty) s.weekly.saveDraft(week, key, v); return s.weekly.exportWeek(week, [doc as WeeklyDocType]); }, 'Exported as DOCX and PDF.')}><Download size={13} /> Export</button>}</>}>
         {pdf ? <div className="docviewer"><PdfPreview bytes={pdf} scale={1.1} /></div> : <div className="empty">A4 · 1-inch margins · Times New Roman 12 · justified · 1.5 spacing. Select Preview to render the document.</div>}
       </Card>
     </div>

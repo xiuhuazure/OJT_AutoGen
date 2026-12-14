@@ -14,6 +14,8 @@ import { addDays, formatWithWeekday, type ISODate } from '@/services/time/dates'
 import { formatHours } from '@/services/time/hours';
 import { REDACTION_REMINDER } from '@/services/evidence/evidence';
 import { dailyStory } from '@/services/narrative/dailyStory';
+import { RichNarrative } from '@/components/RichNarrative';
+import { plainRichText, richHtml } from '@/services/documents/richText';
 import type { AttendanceInput, ActivityInput } from '@/services/daily/daily';
 import type { RewriteAction } from '@/services/narrative/compose';
 import type { ActivityStatus, DailyActivity } from '@/types/domain';
@@ -257,7 +259,7 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
   const flags = s.daily.quality(date);
   const suggestedReflection = s.repo.getSetting(`reflection_suggested:${date}`, false);
   const saved = text === (log.edited_narrative || log.narrative_draft) && refl === log.reflection_draft && !suggestedReflection;
-  const save = () => act(() => s.daily.editNarrative(date, text, refl), 'Narrative saved.');
+  const save = () => act(async () => { s.daily.editNarrative(date, text, refl); const persisted = await s.db.flush(); if (!persisted.lastWriteOk) throw new Error(persisted.lastError || 'Could not save the narrative.'); }, 'Narrative saved.');
   const rewrite = (a: RewriteAction) => {
     if (!saved) s.daily.editNarrative(date, text, refl);
     const r = s.daily.rewrite(date, a);
@@ -270,7 +272,7 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
       {aiNote && <Notice tone="amber">{aiNote}</Notice>}
       {suggestedReflection && <Notice>The closing reflection is suggested from the activities you entered. Review it, then use Save narrative to accept it or save your changes.</Notice>}
       <p className="small">Write as the OJT student in first person: “I worked on…”, “I checked…” and “I learned…”. Use 3–4 detailed paragraphs, with your reflection last. Describe your tasks, steps, tools, checks, results and unfinished work in simple words. Aim for about 350–500 words when your recorded details support it.</p>
-      <textarea rows={15} disabled={locked} value={text} onChange={(e) => setText(e.target.value)} aria-label="Journal narrative" />
+      <RichNarrative value={text} onChange={setText} disabled={locked} label="Journal narrative" />
       {!locked && (
         <div className="row" style={{ marginTop: 6 }}>
           <span className="tiny">Rewrite:</span>
@@ -281,9 +283,9 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
       )}
       {hint && <div className="tiny mt">{hint}</div>}
       <Field label="Closing reflection — what you learned today" className="mt" hint="This becomes the last paragraph of your daily story.">
-        <textarea rows={3} disabled={locked} value={refl} onChange={(e) => setRefl(e.target.value)} />
+        <RichNarrative value={refl} onChange={setRefl} disabled={locked} label="Closing reflection" />
       </Field>
-      <details className="mt"><summary>Read the complete story · {dailyStory(text, refl).length} paragraphs</summary><div className="prosebox mt">{dailyStory(text, refl).map((p, i) => <p key={i}>{p}</p>)}</div></details>
+      <details className="mt"><summary>Read the complete story · {dailyStory(text, refl).length} paragraphs</summary><div className="prosebox mt" dangerouslySetInnerHTML={{ __html: richHtml(dailyStory(text, refl).join('\n\n')) }} /></details>
       {log.follow_up_questions.length > 0 && !locked && (
         <Notice>
           <b>To make this entry stronger, consider adding:</b>

@@ -34,13 +34,13 @@ export const DEFAULT_ATTENDANCE_STATUSES: AttendanceStatusDef[] = [
 export const DEFAULT_DOCUMENT_FORMAT: DocumentFormatSettings = {
   paper: 'A4',
   marginInches: 1,
-  bodyFont: 'Times New Roman',
+  bodyFont: 'Tahoma',
   bodySize: 12,
   lineSpacing: 1.5,
   journalLineSpacing: 1.15,
   firstLineIndent: true,
   justify: true,
-  institutionHeader: '',
+  institutionHeader: 'PHINMA UPang College Urdaneta\nCollege of Information Technology Education (CITE)',
   logoFileId: null,
   accent: '#26365C',
   journalVariant: 'detailed',
@@ -104,6 +104,11 @@ export class Repo {
   ensureReferenceData(): void {
     const db = this.db;
     db.tx(() => {
+      if (!this.getSetting('journal_visual_style_v2', false)) {
+        const format = this.documentFormat();
+        this.setSetting('document_format', { ...format, bodyFont: 'Tahoma', institutionHeader: format.institutionHeader.trim() || DEFAULT_DOCUMENT_FORMAT.institutionHeader });
+        this.setSetting('journal_visual_style_v2', true);
+      }
       const now = nowIso();
       PART_A_DEFAULTS.forEach((r, i) =>
         db.run(
