@@ -65,6 +65,9 @@ const CASUAL_FIXES: Array<[RegExp, string]> = [
 
 export function normalizeSentence(s: string, pn = properNounSet()): string {
   let t = s.trim();
+  t = t.replace(/^first\s+online\s+(?:meet(?:ing)?\s+)?orientation[.!]?$/i, 'I attended my first online orientation meeting')
+    .replace(/^start\s+the\s+initial\s+draft\s+of\s+planning\s+for\s+(.+?)[.!]?$/i, 'I started an initial plan for $1')
+    .replace(/^discussed\s+about\s+/i, 'I discussed ');
   for (const [re, rep] of CASUAL_FIXES) t = t.replace(re, rep);
   t = t.replace(/\bi\b/g, 'I').replace(/\bim\b/gi, "I'm");
   t = t.replace(/^today\s+(?=I\b)/i, 'Today, ');
@@ -104,7 +107,7 @@ function asClause(text: string): string {
 
 /** Sentences of a note; bulleted or numbered lines become separate sentences (markers removed). */
 export function noteSentences(note: string): string[] {
-  return splitParagraphs(note).flatMap((p) => (/^\s*(?:[-*•▪◦]|\d+[.)])\s+/m.test(p) ? splitLines(p).flatMap((l) => splitSentences(l)) : splitSentences(p)));
+  return splitLines(note).flatMap((line) => splitSentences(line));
 }
 
 export function composeDailyNarrative(input: ComposeInput): ComposeResult {

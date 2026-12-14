@@ -94,7 +94,7 @@ function DayEditor({ date, today, prepare }: { date: ISODate; today: ISODate; pr
           {(!def || def.requiresJournal) && (
             <NotesCard date={date} locked={confirmed} busy={busy} onOrganize={() => organize(true)} onOrganizeOffline={() => organize(false)} hasDraft={!!log?.narrative_draft} />
           )}
-          {log && (log.narrative_draft || log.edited_narrative) && <NarrativeCard date={date} locked={confirmed} aiNote={aiNote} />}
+          {log && (log.narrative_draft || log.edited_narrative) && <NarrativeCard key={log.generated_at ?? log.id} date={date} locked={confirmed} aiNote={aiNote} />}
           {log && acts.length > 0 && <ActivitiesCard date={date} acts={acts} locked={confirmed} />}
         </div>
 
@@ -255,7 +255,8 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
   const [refl, setRefl] = useState(log.reflection_draft);
   const [hint, setHint] = useState<string | null>(null);
   const flags = s.daily.quality(date);
-  const saved = text === (log.edited_narrative || log.narrative_draft) && refl === log.reflection_draft;
+  const suggestedReflection = s.repo.getSetting(`reflection_suggested:${date}`, false);
+  const saved = text === (log.edited_narrative || log.narrative_draft) && refl === log.reflection_draft && !suggestedReflection;
   const save = () => act(() => s.daily.editNarrative(date, text, refl), 'Narrative saved.');
   const rewrite = (a: RewriteAction) => {
     if (!saved) s.daily.editNarrative(date, text, refl);
@@ -263,10 +264,11 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
     setText(r.text);
     setHint(r.note);
   };
-  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const words = [text, refl].join(' ').trim() ? [text, refl].join(' ').trim().split(/\s+/).length : 0;
   return (
     <Card title="Journal narrative" right={<><Pill tone={log.draft_source === 'ai' ? 'amber' : ''}>{log.draft_source === 'ai' ? 'AI draft' : 'Offline draft'}</Pill><span className="tiny">{words} words</span></>}>
       {aiNote && <Notice tone="amber">{aiNote}</Notice>}
+      {suggestedReflection && <Notice>The closing reflection is suggested from the activities you entered. Review it, then use Save narrative to accept it or save your changes.</Notice>}
       <p className="small">Write as the OJT student in first person: “I worked on…”, “I checked…” and “I learned…”. Use 3–4 detailed paragraphs, with your reflection last. Describe your tasks, steps, tools, checks, results and unfinished work in simple words. Aim for about 350–500 words when your recorded details support it.</p>
       <textarea rows={15} disabled={locked} value={text} onChange={(e) => setText(e.target.value)} aria-label="Journal narrative" />
       {!locked && (

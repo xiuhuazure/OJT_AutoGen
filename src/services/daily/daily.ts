@@ -20,6 +20,7 @@ import { extractOffline, type ExtractedActivity, type ExtractionResult } from '@
 import { composeDailyNarrative, firstWords, rewriteOffline, type ComposeFacts, type RewriteAction } from '@/services/narrative/compose';
 import { checkNarrative, type QualityFlag } from '@/services/narrative/quality';
 import { dailyStory, dailyStoryIssues } from '@/services/narrative/dailyStory';
+import { expandOfflineStory } from '@/services/narrative/longForm';
 import { toolCategory } from '@/services/narrative/lexicon';
 import type { AIService } from '@/services/ai/provider';
 import type { ActivityStatus, AttendanceRecord, DailyActivity, DailyLog } from '@/types/domain';
@@ -208,6 +209,7 @@ export class DailyService {
     let reflection = '';
     let usedAI = false;
     let aiError: string | null = null;
+    let suggestedReflection = false;
     const flags: string[] = [];
 
     const carry = this.ongoingFromPrevious(date)[0];
@@ -229,16 +231,17 @@ export class DailyService {
       extraction = extractOffline(note, carry ? { carryOver: { title: carry.title } } : {});
       const facts: ComposeFacts[] = extraction.activities.map((a) => ({ ...a, tools: a.tools.join(', ') }));
       const c = composeDailyNarrative({ note, facts, detail: 'detailed', otherOpenings, seed: this.info(date).dayNumber ?? 0 });
-      narrative = c.narrative;
-      reflection = c.reflection;
+      const expanded = expandOfflineStory(note, c.narrative, c.reflection);
+      narrative = expanded.narrative;
+      reflection = expanded.reflection;
+      suggestedReflection = expanded.suggestedReflection;
       flags.push(...c.flags);
     }
     flags.push(...extraction.flags);
+    this.repo.setSetting(`reflection_suggested:${date}`, suggestedReflection);
+    if (suggestedReflection) flags.push('The closing reflection is a suggested interpretation of your activities. Review it and save the narrative before confirming.');
     const story = dailyStory(narrative, reflection);
     narrative = (reflection.trim() ? story.slice(0, -1) : story).join('\n\n');
-    if ([narrative, reflection].join(' ').trim().split(/\s+/).length < 350) {
-      flags.push('For a longer, detailed entry, add the actual steps, tools, checks, results and remaining work for each task. The draft uses only the details you recorded.');
-    }
 
     const now = nowIso();
     const ai = this.repo.aiSettings();
@@ -312,6 +315,7 @@ export class DailyService {
     const log = this.ensureLog(date);
     const now = nowIso();
     this.db.tx(() => {
+      this.repo.setSetting(`reflection_suggested:${date}`, false);
       this.db.run(`UPDATE daily_logs SET edited_narrative=?, reflection_draft=?, state = CASE WHEN state IN ('draft','ai_draft') THEN 'student_review' ELSE state END, last_autosave_at=?, updated_at=? WHERE id=?`, [
         narrative, reflection, now, now, log.id,
       ]);
@@ -328,6 +332,10 @@ export class DailyService {
     const facts: ComposeFacts[] = this.repo.activities(log.id).map((a) => ({ ...a }));
     const current = log.edited_narrative || log.narrative_draft;
     const r = rewriteOffline(action, current, { note: log.original_note, facts, detail: this.repo.writingPreferences().detail_level });
+    if (action === 'detail') {
+      const expanded = expandOfflineStory(log.original_note, r.text, log.reflection_draft);
+      return { text: expanded.narrative, note: 'Expanded your notes into a first-person story. Review the wording before saving.' };
+    }
     const text = action === 'restore' ? log.narrative_draft : r.text;
     return { text, note: r.note };
   }
@@ -357,6 +365,7 @@ export class DailyService {
       if (!log?.original_note.trim() && !text) issues.push({ field: 'notes', message: 'Write what you worked on today.' });
       else if (!text) issues.push({ field: 'narrative', message: 'Organize the note to create the journal narrative.' });
       if (text) {
+        if (this.repo.getSetting(`reflection_suggested:${date}`, false)) issues.push({ field: 'reflection', message: 'Review the suggested closing reflection and save the narrative to accept or edit it.' });
         for (const message of dailyStoryIssues(text, log?.reflection_draft ?? '')) issues.push({ field: 'narrative', message });
       }
       const photo = this.repo.evidence({ scope: 'task', start: date, end: date }).some((e) => e.include_in_journal && e.caption.trim() && /^image\/(png|jpe?g|gif)$/.test(e.mime ?? '') && e.rel_path);
