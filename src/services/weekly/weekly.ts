@@ -271,6 +271,8 @@ export class WeeklyService {
     if (which.includes('journal')) {
       const figs = await this.journalFigures(data);
       if (!figs.length) throw new Error('Add at least one captioned photo selected for the weekly journal in Evidence.');
+      const withoutPhotos = data.days.filter((d) => d.isWork && d.confirmed && !figs.some((f) => f.date === d.date));
+      if (withoutPhotos.length) throw new Error(`Attach a task photo for each daily journal: ${withoutPhotos.map((d) => d.date).join(', ')}.`);
       out.journal = await this.exporter.export({
         docType: DOC_TYPE_KEY.journal, scopeKey: scope, folder: `04_Weekly_Training_Journals/${wf}`, stem: `${wf}_Weekly_Training_Journal_${range}`,
         doc: buildWeeklyJournal(c, data, drafts.reflection, figs), sourceIds: { ...sourceIds, evidence: figs.map((f) => f.evidenceId) }, fingerprint: fp,

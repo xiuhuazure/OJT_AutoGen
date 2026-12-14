@@ -7,6 +7,7 @@ import { formatLong, formatRange, formatShort, WEEKDAY_NAMES, weekday, type ISOD
 import { formatHours, formatTime12 } from '@/services/time/hours';
 import type { AccomplishmentContent, DigestContent, JournalReflection, WeekData, WeekDay } from '@/services/narrative/weekly';
 import { splitParagraphs } from '@/services/narrative/text';
+import { dailyStory } from '@/services/narrative/dailyStory';
 import { infoTable, type AcademicDocument, type Block } from '../model';
 import type { DocumentFormatSettings, Placement, Schedule, StudentProfile } from '@/types/domain';
 
@@ -66,23 +67,9 @@ function sign(c: DocContext): Block {
   };
 }
 
-const joinNonEmpty = (xs: string[], sep = '; ') => xs.map((x) => x.trim()).filter(Boolean).join(sep);
-
 /** Six-field daily section for a working day. */
 function dailyFields(d: WeekDay): Block[] {
-  const acts = d.activities;
-  const problems = acts
-    .filter((a) => a.problem)
-    .map((a) => `${a.problem.trim().replace(/\.?$/, '.')}${a.solution ? ` ${a.solution.trim().replace(/\.?$/, '.')}` : ''}`);
-  const noProblem = acts.length > 0 && acts.every((a) => !a.problem && a.no_problem_confirmed);
-  return [
-    { t: 'field', label: '1. Assigned Task / Activity', paragraphs: [joinNonEmpty(acts.map((a) => a.title))], emptyText: '—' },
-    { t: 'field', label: '2. Description of Activities Performed', paragraphs: splitParagraphs(d.narrative), emptyText: '—' },
-    { t: 'field', label: '3. Tools, Technologies, and Resources Used', paragraphs: [joinNonEmpty([...new Set(acts.flatMap((a) => a.tools.split(',').map((t) => t.trim())))], ', ')], emptyText: '—' },
-    { t: 'field', label: '4. Output / Accomplishment', paragraphs: [joinNonEmpty(acts.map((a) => a.output).filter(Boolean), ' ')], emptyText: '—' },
-    { t: 'field', label: '5. Problems Encountered and Actions Taken', paragraphs: problems.length ? problems : [], emptyText: noProblem ? 'N/A' : '—' },
-    { t: 'field', label: '6. Knowledge and Skills Acquired', paragraphs: d.reflection ? splitParagraphs(d.reflection) : [joinNonEmpty(acts.map((a) => a.learning), ' ')], emptyText: '—' },
-  ];
+  return dailyStory(d.narrative, d.reflection).map((content) => ({ t: 'para', content, indent: true }));
 }
 
 export function buildWeeklyJournal(c: DocContext, data: WeekData, reflection: JournalReflection, figures: JournalFigure[] = []): AcademicDocument {
@@ -107,12 +94,15 @@ export function buildWeeklyJournal(c: DocContext, data: WeekData, reflection: Jo
   if (c.format.journalVariant === 'compact') {
     blocks.push({ t: 'heading', level: 1, text: 'WEEKLY ACCOMPLISHMENTS' });
     blocks.push({ t: 'heading', level: 2, text: formatRange(data.start, data.end) });
+    let fig = 0;
     for (const d of data.days) {
-      if (d.isWork && d.confirmed) splitParagraphs(d.narrative).forEach((p) => blocks.push({ t: 'para', content: p, indent: true }));
+      blocks.push({ t: 'heading', level: 2, text: dayHeading(d) });
+      if (d.isWork && d.confirmed) {
+        blocks.push(...dailyFields(d));
+        for (const f of figures.filter((x) => x.date === d.date)) blocks.push({ t: 'figure', number: ++fig, bytes: f.bytes, mime: f.mime, widthIn: 4.5, caption: f.caption, narration: f.narration });
+      }
       else if (d.statusLabel) blocks.push({ t: 'para', content: `${formatLong(d.date)}: ${d.statusLabel}${d.nonWorkingReason ? ` (${d.nonWorkingReason})` : ''}.`, italic: true });
     }
-    let fig = 0;
-    for (const f of figures) blocks.push({ t: 'figure', number: ++fig, bytes: f.bytes, mime: f.mime, widthIn: 4.5, caption: f.caption, narration: f.narration });
   } else {
     blocks.push({ t: 'heading', level: 1, text: 'I. DAILY TRAINING RECORD' });
     let fig = 0;

@@ -13,6 +13,7 @@ import { DAY_STATUS_LABEL } from '@/services/schedule/engine';
 import { addDays, formatWithWeekday, type ISODate } from '@/services/time/dates';
 import { formatHours } from '@/services/time/hours';
 import { REDACTION_REMINDER } from '@/services/evidence/evidence';
+import { dailyStory } from '@/services/narrative/dailyStory';
 import type { AttendanceInput, ActivityInput } from '@/services/daily/daily';
 import type { RewriteAction } from '@/services/narrative/compose';
 import type { ActivityStatus, DailyActivity } from '@/types/domain';
@@ -266,6 +267,7 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
   return (
     <Card title="Journal narrative" right={<><Pill tone={log.draft_source === 'ai' ? 'amber' : ''}>{log.draft_source === 'ai' ? 'AI draft' : 'Offline draft'}</Pill><span className="tiny">{words} words</span></>}>
       {aiNote && <Notice tone="amber">{aiNote}</Notice>}
+      <p className="small">Tell the day as a story in simple words: what you worked on, the steps you took, and what happened. Include every activity you actually recorded. The reflection below becomes the ending.</p>
       <textarea rows={9} disabled={locked} value={text} onChange={(e) => setText(e.target.value)} aria-label="Journal narrative" />
       {!locked && (
         <div className="row" style={{ marginTop: 6 }}>
@@ -276,9 +278,10 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
         </div>
       )}
       {hint && <div className="tiny mt">{hint}</div>}
-      <Field label="Reflection (optional — your own insight from today)" className="mt">
+      <Field label="Closing reflection — what you learned today" className="mt" hint="This becomes the last paragraph of your daily story.">
         <textarea rows={3} disabled={locked} value={refl} onChange={(e) => setRefl(e.target.value)} />
       </Field>
+      <details className="mt"><summary>Read the complete story · {dailyStory(text, refl).length} paragraphs</summary><div className="prosebox mt">{dailyStory(text, refl).map((p, i) => <p key={i}>{p}</p>)}</div></details>
       {log.follow_up_questions.length > 0 && !locked && (
         <Notice>
           <b>To make this entry stronger, consider adding:</b>
@@ -344,9 +347,19 @@ function EvidenceCard({ date, acts }: { date: ISODate; acts: DailyActivity[] }) 
   const s = useServices();
   const items = s.repo.evidence({ scope: 'task', start: date, end: date });
   const [activity, setActivity] = useState<string>('');
+  const [caption, setCaption] = useState('');
   return (
-    <Card title="Task evidence" right={<Pill>{items.length}</Pill>}>
+    <Card title="Today's task photo" right={<Pill>{items.filter((e) => e.include_in_journal && e.caption.trim() && /^image\/(png|jpe?g|gif)$/.test(e.mime ?? '')).length} ready</Pill>}>
       <div className="tiny" style={{ marginBottom: 8 }}>{REDACTION_REMINDER}</div>
+      <p className="small">Attach at least one real photo or screenshot of today's work. It will appear below this day's story in the weekly journal.</p>
+      <Field label="Photo caption" hint="Describe what the photo shows; use your own words."><input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="e.g. The contact form I tested today" /></Field>
+      <FileButton label="Attach daily photo" className="btn primary small" accept="image/png,image/jpeg,image/gif" onFile={(name, bytes) => act(async () => {
+        if (!caption.trim()) throw new Error('Write a caption before attaching the photo.');
+        const r = await s.evidence.add(name, bytes, { scope: 'task', related_date: date, title: caption.trim(), caption: caption.trim(), activityIds: activity ? [activity] : [] });
+        s.evidence.update(r.item.id, { include_in_journal: true });
+        await s.db.flush();
+        setCaption('');
+      }, 'Photo attached to this day’s journal.')} />
       {acts.length > 0 && (
         <Field label="Link to activity">
           <select value={activity} onChange={(e) => setActivity(e.target.value)}>
@@ -373,6 +386,7 @@ function EvidenceCard({ date, acts }: { date: ISODate; acts: DailyActivity[] }) 
             <div className="checktext">
               <div className="checktitle">{e.title || e.original_name}</div>
               <div className="checkdesc">{e.original_name}{linked.length ? ` · ${linked.map((a) => a.title).join(', ')}` : ' · not linked'} · {e.confidentiality}</div>
+              {e.include_in_journal && <Pill tone="green">Included in daily story</Pill>}
             </div>
             <button className="btn small" onClick={() => act(() => s.ws.open(e.rel_path!))}>Open</button>
           </div>

@@ -17,6 +17,7 @@ import {
 
 export interface ComposeFacts {
   title: string;
+  description?: string;
   tools: string;
   output: string;
   problem: string;
@@ -140,6 +141,8 @@ export function composeDailyNarrative(input: ComposeInput): ComposeResult {
   const additions: { actions: string[]; challenge: string[] } = { actions: [], challenge: [] };
 
   for (const f of input.facts) {
+    if (f.title && !covered(f.title, all)) additions.actions.push(normalizeSentence(f.title, pn));
+    if (f.description && !covered(f.description, all)) additions.actions.push(...noteSentences(f.description).map((s) => normalizeSentence(s, pn)));
     if (input.detail !== 'concise') {
       const toolsList = uniqueCaseInsensitive(f.tools.split(/,|;/));
       const missingTools = toolsList.filter((t) => !all.toLowerCase().includes(t.toLowerCase()));
@@ -148,7 +151,7 @@ export function composeDailyNarrative(input: ComposeInput): ComposeResult {
       }
       if (f.output && !covered(f.output, all)) {
         const o = toFirstPersonClause(stripTrailingPeriod(f.output), pn);
-        additions.actions.push(/^I\b/.test(o) ? ensurePeriod(o) : `The output of this work was ${asClause(f.output)}.`);
+        additions.actions.push(/^I\b/.test(o) ? ensurePeriod(o) : `My work resulted in ${asClause(f.output)}.`);
       }
     }
     if (f.problem && !covered(f.problem, all)) {
@@ -156,7 +159,7 @@ export function composeDailyNarrative(input: ComposeInput): ComposeResult {
     }
     if (f.solution && !covered(f.solution, all)) {
       const sol = toFirstPersonClause(stripTrailingPeriod(f.solution), pn);
-      additions.challenge.push(ensurePeriod(/^I\b/.test(sol) ? `To address this, ${sol}` : `To address this, ${asClause(sol)}`));
+      additions.challenge.push(ensurePeriod(/^I\b/.test(sol) ? `To work on this, ${sol}` : `To work on this, ${asClause(sol)}`));
     }
     if (input.detail === 'detailed' && f.supervisor_feedback && !covered(f.supervisor_feedback, all)) {
       additions.actions.push(ensurePeriod(capitalize(f.supervisor_feedback.trim())));
@@ -192,7 +195,7 @@ export function composeDailyNarrative(input: ComposeInput): ComposeResult {
     const parts = learnFacts.map((l) => {
       const t = l.trim();
       if (/^I\b/.test(t) || LEARN_RE.test(t.split(/\s+/).slice(0, 3).join(' '))) return ensurePeriod(capitalize(toFirstPersonClause(t, pn)));
-      return `The day's work gave me practice in ${asClause(t)}.`;
+      return `I practiced ${asClause(t)} during the day.`;
     });
     reflection = parts.join(' ');
   } else if (learning.length) {

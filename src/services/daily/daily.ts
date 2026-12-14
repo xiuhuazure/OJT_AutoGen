@@ -19,6 +19,7 @@ import { dayInfo, isBlocking, exceptionApplies, nextScheduledWorkday, shiftFor, 
 import { extractOffline, type ExtractedActivity, type ExtractionResult } from '@/services/narrative/extract';
 import { composeDailyNarrative, firstWords, rewriteOffline, type ComposeFacts, type RewriteAction } from '@/services/narrative/compose';
 import { checkNarrative, type QualityFlag } from '@/services/narrative/quality';
+import { dailyStory } from '@/services/narrative/dailyStory';
 import { toolCategory } from '@/services/narrative/lexicon';
 import type { AIService } from '@/services/ai/provider';
 import type { ActivityStatus, AttendanceRecord, DailyActivity, DailyLog } from '@/types/domain';
@@ -214,7 +215,7 @@ export class DailyService {
       try {
         extraction = await this.ai.extract(note);
         const factsText = extraction.activities.map((a, i) => `${i + 1}. ${JSON.stringify(a)}`).join('\n');
-        const n = await this.ai.narrative(note, factsText, prefs.detail_level, otherOpenings);
+        const n = await this.ai.narrative(note, factsText, 'detailed', otherOpenings);
         narrative = n.narrative;
         reflection = n.reflection;
         flags.push(...n.flags);
@@ -227,7 +228,7 @@ export class DailyService {
     if (!extraction) {
       extraction = extractOffline(note, carry ? { carryOver: { title: carry.title } } : {});
       const facts: ComposeFacts[] = extraction.activities.map((a) => ({ ...a, tools: a.tools.join(', ') }));
-      const c = composeDailyNarrative({ note, facts, detail: prefs.detail_level, otherOpenings, seed: this.info(date).dayNumber ?? 0 });
+      const c = composeDailyNarrative({ note, facts, detail: 'detailed', otherOpenings, seed: this.info(date).dayNumber ?? 0 });
       narrative = c.narrative;
       reflection = c.reflection;
       flags.push(...c.flags);
@@ -350,6 +351,13 @@ export class DailyService {
       const text = (log?.edited_narrative || log?.narrative_draft || '').trim();
       if (!log?.original_note.trim() && !text) issues.push({ field: 'notes', message: 'Write what you worked on today.' });
       else if (!text) issues.push({ field: 'narrative', message: 'Organize the note to create the journal narrative.' });
+      if (text) {
+        if (!log?.reflection_draft.trim()) issues.push({ field: 'reflection', message: 'Add what you learned today as the closing reflection.' });
+        const paragraphs = dailyStory(text, log?.reflection_draft ?? '');
+        if (paragraphs.length < 2) issues.push({ field: 'narrative', message: 'Add enough real detail for a 2–3 paragraph story, including the reflection.' });
+      }
+      const photo = this.repo.evidence({ scope: 'task', start: date, end: date }).some((e) => e.include_in_journal && e.caption.trim() && /^image\/(png|jpe?g|gif)$/.test(e.mime ?? '') && e.rel_path);
+      if (!photo) issues.push({ field: 'photo', message: 'Attach a captioned task photo or screenshot for this day.' });
     }
     return issues;
   }

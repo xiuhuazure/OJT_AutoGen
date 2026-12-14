@@ -26,7 +26,7 @@ Strict rules:
 - Use ONLY facts present in the student's notes or confirmed fields. Never invent tasks, tools, people, names, numbers, dates, results, feedback, feelings, praise, or learning.
 - If something is missing, leave the field empty and ask a short follow-up question instead of guessing.
 - Do not claim work was successful, excellent, optimized, approved or complete unless the notes say so.
-- Keep the student's order of events. Write in the first person ("I"), past tense, formal but simple academic English.
+- Keep the student's order of events. Write in the first person ("I" or "we" only when group work is recorded), past tense, with a normal tone and simple everyday words.
 - Never write label-style text such as "Task:", "Tools:", "Problem:" inside narratives.`;
 
 const ACTIVITY_SCHEMA = {
@@ -169,7 +169,7 @@ export class AIService {
   async narrative(note: string, factsText: string, detail: string, otherOpenings: string[]): Promise<NarrativeDraft> {
     const r = await this.requestJson<{ narrative: string; reflection: string }>(
       INTEGRITY_RULES,
-      `Write the daily Training Description as one to three connected paragraphs (${detail} detail) and a short Learning Reflection. The reflection must only restate learning the student actually wrote; if none is given, return an empty reflection.${
+      `Write a detailed daily story using simple everyday words and a normal tone. Return one or two connected activity paragraphs in narrative and one short closing paragraph in reflection, so the full entry has two or three paragraphs. Describe the recorded tasks, steps, tools, problems, actions and results in the student's order. Cover all recorded activities, including ongoing or unfinished work. Show effort through specific recorded actions; do not invent extra tasks, hours, success, difficulties or teamwork to make the day sound busier. Do not add headings or lists. Detail preference: ${detail}; include the actual recorded details rather than padding. The reflection ends the story and must only restate learning the student actually wrote; if none is given, return an empty reflection.${
         otherOpenings.length ? ` Do not start with any of these openings used on other days: ${otherOpenings.map((o) => `"${o}"`).join(', ')}.` : ''
       }\n\nSTUDENT NOTE:\n"""${note}"""\n\nCONFIRMED FACTS:\n${factsText}`,
       NARRATIVE_SCHEMA,
