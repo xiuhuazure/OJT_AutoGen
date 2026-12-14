@@ -5,8 +5,16 @@ import { buildWeeklyJournal, type DocContext } from '@/services/documents/builde
 import type { WeekData, JournalReflection } from '@/services/narrative/weekly';
 
 describe('daily story format', () => {
-  it('ends a two-paragraph story with the recorded reflection', () => {
-    expect(dailyStory('I checked the form. I fixed its spacing.', 'I learned how spacing affects the layout.')).toEqual(['I checked the form. I fixed its spacing.', 'I learned how spacing affects the layout.']);
+  it('ends a three-paragraph story with the recorded reflection', () => {
+    expect(dailyStory('I checked the form. I fixed its spacing.', 'I learned how spacing affects the layout.')).toEqual(['I checked the form.', 'I fixed its spacing.', 'I learned how spacing affects the layout.']);
+  });
+  it('formats a long day as four paragraphs without removing any recorded detail', () => {
+    const text = 'I checked the form. I found a gap. I changed the spacing. I tested the form. I checked the labels. I saved the changes. I reviewed the page. I sent my notes. I checked the file.';
+    const reflection = 'I learned to check small screens.';
+    const story = dailyStory(text, reflection);
+    expect(story).toHaveLength(4);
+    expect(story[3]).toBe(reflection);
+    expect(story.join(' ')).toBe(`${text} ${reflection}`);
   });
   it('keeps a detailed day to three paragraphs and never duplicates the ending', () => {
     const text = 'I checked the form. I found a gap. I changed the spacing. I tested the form. I sent my notes. I saved the file.';

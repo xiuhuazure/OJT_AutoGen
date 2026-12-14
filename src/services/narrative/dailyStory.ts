@@ -8,9 +8,10 @@ export function dailyStory(narrative: string, reflection: string): string[] {
   const sentences = splitParagraphs(body).flatMap(splitSentences);
   const paragraphs: string[] = [];
   if (sentences.length) {
-    const groups = ending ? (sentences.length > 4 ? 2 : 1) : (sentences.length > 1 ? 2 : 1);
-    const middle = Math.ceil(sentences.length / groups);
-    for (let i = 0; i < sentences.length; i += middle) paragraphs.push(sentences.slice(i, i + middle).join(' '));
+    const groups = ending ? Math.min(sentences.length, sentences.length >= 9 ? 3 : 2) : Math.min(sentences.length, sentences.length >= 12 ? 4 : 3);
+    for (let i = 0; i < groups; i++) {
+      paragraphs.push(sentences.slice(Math.floor(i * sentences.length / groups), Math.floor((i + 1) * sentences.length / groups)).join(' '));
+    }
   }
   if (ending) paragraphs.push(splitParagraphs(ending).join(' '));
   return paragraphs;

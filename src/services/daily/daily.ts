@@ -234,6 +234,11 @@ export class DailyService {
       flags.push(...c.flags);
     }
     flags.push(...extraction.flags);
+    const story = dailyStory(narrative, reflection);
+    narrative = (reflection.trim() ? story.slice(0, -1) : story).join('\n\n');
+    if ([narrative, reflection].join(' ').trim().split(/\s+/).length < 350) {
+      flags.push('For a longer, detailed entry, add the actual steps, tools, checks, results and remaining work for each task. The draft uses only the details you recorded.');
+    }
 
     const now = nowIso();
     const ai = this.repo.aiSettings();
@@ -354,7 +359,7 @@ export class DailyService {
       if (text) {
         if (!log?.reflection_draft.trim()) issues.push({ field: 'reflection', message: 'Add what you learned today as the closing reflection.' });
         const paragraphs = dailyStory(text, log?.reflection_draft ?? '');
-        if (paragraphs.length < 2) issues.push({ field: 'narrative', message: 'Add enough real detail for a 2–3 paragraph story, including the reflection.' });
+        if (paragraphs.length < 3) issues.push({ field: 'narrative', message: 'Add enough real detail for a 3–4 paragraph story, including the closing reflection.' });
       }
       const photo = this.repo.evidence({ scope: 'task', start: date, end: date }).some((e) => e.include_in_journal && e.caption.trim() && /^image\/(png|jpe?g|gif)$/.test(e.mime ?? '') && e.rel_path);
       if (!photo) issues.push({ field: 'photo', message: 'Attach a captioned task photo or screenshot for this day.' });
