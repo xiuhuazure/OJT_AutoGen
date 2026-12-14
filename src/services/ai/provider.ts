@@ -21,12 +21,12 @@ export const AI_SECRET_KEY = 'ojt-autogen/ai-api-key';
 export class AIUnavailableError extends Error {}
 
 /** Rules shared by every prompt. They mirror the non-fabrication rules of the spec. */
-export const INTEGRITY_RULES = `You help a university OJT (on-the-job training) intern turn their own rough notes into formal academic records.
+export const INTEGRITY_RULES = `Write in the voice of the OJT (on-the-job training) student, telling their own experience from their own first-person perspective. You are drafting the student's account, not describing the student as an outside observer.
 Strict rules:
 - Use ONLY facts present in the student's notes or confirmed fields. Never invent tasks, tools, people, names, numbers, dates, results, feedback, feelings, praise, or learning.
 - If something is missing, leave the field empty and ask a short follow-up question instead of guessing.
 - Do not claim work was successful, excellent, optimized, approved or complete unless the notes say so.
-- Keep the student's order of events. Write in the first person ("I" or "we" only when group work is recorded), past tense, with a normal tone and simple everyday words.
+- Keep the student's order of events. Use "I", "my" and "me" for the student's own work and learning. Use "we" only for recorded group work, while keeping the student's own role clear. Do not refer to the narrator as "the student", "the trainee", "he" or "she". Write in past tense with a normal tone and simple everyday words.
 - Never write label-style text such as "Task:", "Tools:", "Problem:" inside narratives.`;
 
 const ACTIVITY_SCHEMA = {

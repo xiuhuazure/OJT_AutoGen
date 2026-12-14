@@ -19,7 +19,7 @@ import { dayInfo, isBlocking, exceptionApplies, nextScheduledWorkday, shiftFor, 
 import { extractOffline, type ExtractedActivity, type ExtractionResult } from '@/services/narrative/extract';
 import { composeDailyNarrative, firstWords, rewriteOffline, type ComposeFacts, type RewriteAction } from '@/services/narrative/compose';
 import { checkNarrative, type QualityFlag } from '@/services/narrative/quality';
-import { dailyStory } from '@/services/narrative/dailyStory';
+import { dailyStory, dailyStoryIssues } from '@/services/narrative/dailyStory';
 import { toolCategory } from '@/services/narrative/lexicon';
 import type { AIService } from '@/services/ai/provider';
 import type { ActivityStatus, AttendanceRecord, DailyActivity, DailyLog } from '@/types/domain';
@@ -357,9 +357,7 @@ export class DailyService {
       if (!log?.original_note.trim() && !text) issues.push({ field: 'notes', message: 'Write what you worked on today.' });
       else if (!text) issues.push({ field: 'narrative', message: 'Organize the note to create the journal narrative.' });
       if (text) {
-        if (!log?.reflection_draft.trim()) issues.push({ field: 'reflection', message: 'Add what you learned today as the closing reflection.' });
-        const paragraphs = dailyStory(text, log?.reflection_draft ?? '');
-        if (paragraphs.length < 3) issues.push({ field: 'narrative', message: 'Add enough real detail for a 3–4 paragraph story, including the closing reflection.' });
+        for (const message of dailyStoryIssues(text, log?.reflection_draft ?? '')) issues.push({ field: 'narrative', message });
       }
       const photo = this.repo.evidence({ scope: 'task', start: date, end: date }).some((e) => e.include_in_journal && e.caption.trim() && /^image\/(png|jpe?g|gif)$/.test(e.mime ?? '') && e.rel_path);
       // Demo records are sample text, never real submissions. Export still

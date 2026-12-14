@@ -267,7 +267,7 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
   return (
     <Card title="Journal narrative" right={<><Pill tone={log.draft_source === 'ai' ? 'amber' : ''}>{log.draft_source === 'ai' ? 'AI draft' : 'Offline draft'}</Pill><span className="tiny">{words} words</span></>}>
       {aiNote && <Notice tone="amber">{aiNote}</Notice>}
-      <p className="small">Write a long, detailed story in 3–4 paragraphs, including the closing reflection. Describe each task, the steps you took, tools, checks, results, and unfinished work in simple words. Aim for about 350–500 words when your recorded details support it.</p>
+      <p className="small">Write as the OJT student in first person: “I worked on…”, “I checked…” and “I learned…”. Use 3–4 detailed paragraphs, with your reflection last. Describe your tasks, steps, tools, checks, results and unfinished work in simple words. Aim for about 350–500 words when your recorded details support it.</p>
       <textarea rows={15} disabled={locked} value={text} onChange={(e) => setText(e.target.value)} aria-label="Journal narrative" />
       {!locked && (
         <div className="row" style={{ marginTop: 6 }}>

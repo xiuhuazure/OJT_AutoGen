@@ -20,6 +20,7 @@ import {
 } from '@/services/documents/builders/weekly';
 import { DocumentExporter, type ExportResult } from '@/services/documents/exporter';
 import type { AttendanceRecord } from '@/types/domain';
+import { dailyStoryIssues } from '@/services/narrative/dailyStory';
 
 export type WeeklyDocType = 'journal' | 'digest' | 'dtr' | 'accomplishment';
 
@@ -269,6 +270,10 @@ export class WeeklyService {
     const out: Record<WeeklyDocType, ExportResult | undefined> = { journal: undefined, digest: undefined, dtr: undefined, accomplishment: undefined };
     const wf = weekFolder(week);
     if (which.includes('journal')) {
+      for (const day of data.days.filter((d) => d.isWork && d.confirmed)) {
+        const issues = dailyStoryIssues(day.narrative, day.reflection);
+        if (issues.length) throw new Error(`${day.date}: ${issues[0]} Reopen and revise this daily journal before exporting.`);
+      }
       const figs = await this.journalFigures(data);
       if (!figs.length) throw new Error('Add at least one captioned photo selected for the weekly journal in Evidence.');
       const withoutPhotos = data.days.filter((d) => d.isWork && d.confirmed && !figs.some((f) => f.date === d.date));

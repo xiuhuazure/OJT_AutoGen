@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { dailyStory } from '@/services/narrative/dailyStory';
+import { dailyStory, dailyStoryIssues } from '@/services/narrative/dailyStory';
 import { composeDailyNarrative } from '@/services/narrative/compose';
 import { buildWeeklyJournal, type DocContext } from '@/services/documents/builders/weekly';
 import type { WeekData, JournalReflection } from '@/services/narrative/weekly';
 
 describe('daily story format', () => {
+  it('requires the student’s first-person voice in both work and reflection', () => {
+    expect(dailyStoryIssues('I checked the form. I fixed its spacing.', 'I learned to test the layout.')).toEqual([]);
+    expect(dailyStoryIssues('The student checked the form. The student fixed its spacing.', 'The trainee learned to test the layout.').join(' ')).toMatch(/first.person/);
+    expect(dailyStoryIssues('I checked the form.', '')).toHaveLength(2);
+  });
   it('ends a three-paragraph story with the recorded reflection', () => {
     expect(dailyStory('I checked the form. I fixed its spacing.', 'I learned how spacing affects the layout.')).toEqual(['I checked the form.', 'I fixed its spacing.', 'I learned how spacing affects the layout.']);
   });
