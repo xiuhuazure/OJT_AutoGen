@@ -107,7 +107,7 @@ export function extractOffline(note: string, opts: { carryOver?: Partial<Extract
     }
     let status: ActivityStatus = 'completed';
     if (REVISION_RE.test(seg)) status = 'for_revision';
-    else if (ONGOING_RE.test(seg)) status = 'ongoing';
+    else if (ONGOING_RE.test(seg) || /^(?:today,?\s+)?(?:I|we)\s+(?:was|were)\s+(?:creating|establishing|assigning|developing|planning|preparing|working|testing|reviewing)\b/i.test(seg.trim())) status = 'ongoing';
     const description = sentences
       .filter((s) => !/^(i )?(used|using)\b/i.test(s.replace(/^today,?\s*/i, '')))
       .map((s) => ensurePeriod(capitalize(toFirstPersonClause(cleanClause(s), pn))))

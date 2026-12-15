@@ -1,6 +1,35 @@
 import { expect, it } from 'vitest';
 import { composeDailyNarrative } from '@/services/narrative/compose';
 import { AIService } from '@/services/ai/provider';
+import { extractOffline } from '@/services/narrative/extract';
+import { splitActivityClauses } from '@/services/narrative/ruleWriting';
+
+const planningNote = 'We were creating a project plan for the whole 500 hours of OJT and establishing our roles, objectives, goals, and milestones for this OJT and assigning the project.';
+
+it('develops the actual compound group-planning note into three distinct body paragraphs', () => {
+  const extraction = extractOffline(planningNote);
+  const result = composeDailyNarrative({ note: planningNote, facts: extraction.activities.map((a) => ({ ...a, tools: a.tools.join(', ') })), detail: 'detailed', learnings: 'I learned that planning is very important step for creating a system.' });
+  expect(result.narrative.split('\n\n')).toHaveLength(3);
+  expect(result.narrative).toContain('I took part in creating a project plan for the full 500 hours of OJT.');
+  expect(result.narrative).toContain('We were establishing our roles, objectives, goals, and milestones');
+  expect(result.narrative).toContain('We were assigning the project.');
+  expect(result.narrative.length).toBeGreaterThan(planningNote.length * 2);
+  expect(result.reflection).toBe('I learned that planning is a very important step in creating a system.');
+  expect(extraction.activities[0].status).toBe('ongoing');
+  expect(result.narrative).not.toMatch(/completed|finished|approved|Sir David|Gantt|I assigned|I established/);
+});
+
+it('recognizes project-before-plan wording and group work without requiring an exact opening', () => {
+  const result = composeDailyNarrative({ note: 'We were creating a project plan for our OJT.', facts: [], detail: 'detailed' });
+  expect(result.narrative).toMatch(/A plan gives|Planning provides/);
+});
+
+it('keeps negative compound notes and object lists intact', () => {
+  const negative = 'We were not creating a project plan and assigning the project.';
+  expect(splitActivityClauses(negative)).toEqual([negative]);
+  expect(splitActivityClauses('We were establishing roles, objectives, goals, and milestones.')).toHaveLength(1);
+  expect(splitActivityClauses('We were creating a plan and testing the form.')).toEqual(['I took part in creating a plan.', 'We were testing the form.']);
+});
 
 it('does not invent supervisor comments, feelings, tools or a reflection from sparse offline notes', () => {
   const result = composeDailyNarrative({ note: 'Attended online orientation. Started an initial plan for system improvement.', facts: [], detail: 'detailed' });

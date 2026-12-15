@@ -7,9 +7,17 @@ const TOPICS: Array<{ key: string; match: RegExp; purpose: string[] }> = [
     'The orientation was an introduction to my training and the work ahead.',
     'This was the introductory part of my training, before moving into the assigned work.',
   ] },
-  { key: 'planning', match: /\b(plan(?:ning)?|draft)\b.*\b(system|project|improvement|development)\b|\binitial plan\b/i, purpose: [
+  { key: 'planning', match: /\b(plan(?:ning)?|draft)\b.*\b(system|project|improvement|development)\b|\b(system|project|development)\b.*\b(plan|planning|draft)\b|\binitial plan\b/i, purpose: [
     'A plan gives the work a direction before development begins. It helps put the proposed activities in order and provides a basis for deciding what needs attention.',
     'Planning provides a way to organize a project before moving into development. It gives the proposed work a starting point while leaving room for later changes.',
+  ] },
+  { key: 'responsibilities', match: /\b(establish\w*|defin\w*|clarif\w*|discuss\w*)\b.*\b(roles?|objectives?|goals?|milestones?)\b/i, purpose: [
+    'The roles concerned the responsibilities within the work, while the objectives and goals described what the project was meant to achieve. Milestones provide points for tracking progress along the way.',
+    'Setting out roles and goals gives the planning work a more specific focus. Roles relate to responsibilities, while goals describe the direction of the work.',
+  ] },
+  { key: 'assignment', match: /\bassign(?:ing|ed)?\b.*\b(project|tasks?|work)\b/i, purpose: [
+    'The assignment concerned the work to be taken on. A project assignment gives a specific focus to the tasks that need attention.',
+    'This part of the work concerned the project assignment. Establishing an assignment helps connect a project with the work that needs to be carried out.',
   ] },
   { key: 'discussion', match: /\b(discuss\w*|talk\w*)\b.*\b(projects?|tasks?|expectations|deliverables)\b/i, purpose: [
     'The discussion concerned the work expected during my training. Going over an assignment provides context for the tasks ahead and the expectations that come with them.',
@@ -27,6 +35,20 @@ const TOPICS: Array<{ key: string; match: RegExp; purpose: string[] }> = [
 
 function topic(sentence: string): string {
   return TOPICS.find((t) => t.match.test(sentence))?.key ?? '';
+}
+
+/** Split shared-subject ongoing actions, preserving group work and unfinished status.
+ * Object lists (roles, goals and milestones) are not action boundaries.
+ */
+export function splitActivityClauses(sentence: string): string[] {
+  const match = /^(I|We)\s+(was|were)\s+(.+?)[.!]?$/i.exec(sentence.trim());
+  if (!match || /\b(not|never|might|may|would|will|if|unless)\b|[?"“”]/i.test(sentence)) return [sentence];
+  const clauses = stripTrailingPeriod(match[3]).split(/,?\s+and\s+(?=(?:creating|establishing|defining|clarifying|assigning|reviewing|checking|testing|updating|preparing|discussing|planning|designing|developing|writing|researching)\b)/i);
+  if (clauses.length < 2) return [sentence];
+  const group = match[1].toLowerCase() === 'we';
+  return clauses.map((clause, i) => ensurePeriod(group && i === 0
+    ? `I took part in ${clause}`
+    : `${group ? 'We were' : 'I was'} ${clause}`));
 }
 
 /** Group source-specific topics, preserve order, and cap the body at three paragraphs. */
@@ -58,9 +80,13 @@ export function developParagraphs(sentences: string[], seed = 0): string[] {
     let paragraph = connected.join(' ');
     const rule = TOPICS.find((t) => sentences.some((s) => t.match.test(s)));
     // Never expand a negated, hypothetical, question, or unfinished fragment into an assertion.
-    const safe = sentences.some((s) => rule?.match.test(s) && /^(I\b|Today, I\b)/.test(s) && !/\b(not|never|no|might|may|would|will|cancelled|canceled)\b|\?/i.test(s));
+    const safe = sentences.some((s) => rule?.match.test(s) && /^(I\b|We\b|Today, (?:I|we)\b)/i.test(s) && !/\b(not|never|no|might|may|would|will|cancelled|canceled)\b|\?/i.test(s));
     if (rule && safe && !explained.has(rule.key) && wordCount(paragraph) < 95) {
-      paragraph += ' ' + rule.purpose[(Math.abs(seed) + index) % rule.purpose.length];
+      // Definitions of specific planning terms need those terms in the source.
+      const options = rule.key === 'responsibilities'
+        ? rule.purpose.filter((p) => ['roles', 'objectives', 'goals', 'milestones'].every((term) => !new RegExp(`\\b${term}\\b`, 'i').test(p) || new RegExp(`\\b${term}\\b`, 'i').test(paragraph)))
+        : rule.purpose;
+      if (options.length) paragraph += ' ' + options[(Math.abs(seed) + index) % options.length];
       explained.add(rule.key);
     }
     return paragraph;
@@ -69,7 +95,9 @@ export function developParagraphs(sentences: string[], seed = 0): string[] {
 
 /** Learning fragments become reflection prose; complete statements retain their meaning. */
 export function learningSentence(text: string): string {
-  const t = stripTrailingPeriod(text.trim().replace(/^[-*•]\s*/, '').replace(/^(?:learnings?|reflection)\s*:\s*/i, ''));
+  const t = stripTrailingPeriod(text.trim().replace(/^[-*•]\s*/, '').replace(/^(?:learnings?|reflection)\s*:\s*/i, ''))
+    .replace(/\bis\s+(very\s+)?important step\b/gi, 'is a $1important step')
+    .replace(/\bstep for creating\b/gi, 'step in creating');
   if (!t) return '';
   if (/^(I|We|My|Our)\b/i.test(t)) return ensurePeriod(t.replace(/^i\b/, 'I'));
   if (/^(learned|learnt|realized|realised|understood|discovered)\b/i.test(t)) return ensurePeriod(`I ${decapitalize(t)}`);
