@@ -6,10 +6,11 @@
  * feelings, dialogue, causes, results, or praise. It reorganizes, groups
  * into paragraphs, fixes fragments ("Fixed the navbar" → "I fixed the
  * navbar"), varies repeated openings, and attaches confirmed facts that the
- * note did not already mention. When AI is enabled, the AI composer is used
- * instead, but its output is checked by the same quality rules.
+ * note did not already mention. Detailed mode groups activity topics and adds
+ * short explanations of their purpose. No AI provider is used.
  */
 import { properNounSet } from './lexicon';
+import { developParagraphs, learningSentence } from './ruleWriting';
 import {
   capitalize, contentWords, decapitalize, ensurePeriod, joinList, overlapRatio, splitLines, splitParagraphs, splitSentences,
   stripTrailingPeriod, toFirstPersonClause, uniqueCaseInsensitive, wordCount,
@@ -29,6 +30,7 @@ export interface ComposeFacts {
 
 export interface ComposeInput {
   note: string;
+  learnings?: string;
   facts: ComposeFacts[];
   detail: 'concise' | 'standard' | 'detailed';
   /** first few words of other days' narratives in the same week, to avoid identical openings */
@@ -68,6 +70,9 @@ export function normalizeSentence(s: string, pn = properNounSet()): string {
   const welcome = /^(?:OJT\s+)?(?:(Zoom|Google Meet|Teams|online)\s+)?orientation\s+and\s+welcoming\s+to\s+(.+?)\s+and\s+owner\s+introduction[.!]?$/i.exec(t);
   if (welcome) return `I joined the OJT orientation${welcome[1] ? ` ${welcome[1].toLowerCase() === 'online' ? 'online' : `on ${welcome[1]}`}` : ''}, where I was welcomed to ${welcome[2]} and introduced to the owner.`;
   t = t.replace(/^talk(?:ed)?\s+about\s+/i, 'I discussed ')
+    .replace(/^introduced\s+ourselves\b/i, 'We introduced ourselves')
+    .replace(/^first day[.!]?$/i, 'This was my first day of OJT')
+    .replace(/^online orientation[.!]?$/i, 'I attended an online orientation')
     .replace(/^what\s+(?:are|were)\s+(?:the\s+)?/i, 'I considered questions about ')
     .replace(/tasks\/projects/gi, 'tasks and projects')
     .replace(/expectations on work/gi, 'work expectations')
@@ -191,7 +196,9 @@ export function composeDailyNarrative(input: ComposeInput): ComposeResult {
 
   const paragraphs: string[] = [];
   const shortDay = p1.length + p2.length + learning.length <= 3 || input.detail === 'concise';
-  if (shortDay) {
+  if (input.detail === 'detailed') {
+    paragraphs.push(...developParagraphs([...p1, ...p2], input.seed));
+  } else if (shortDay) {
     paragraphs.push([...p1, ...p2, ...(input.detail === 'concise' ? [] : learning)].join(' '));
   } else {
     if (p1.length) paragraphs.push(p1.join(' '));
@@ -203,15 +210,14 @@ export function composeDailyNarrative(input: ComposeInput): ComposeResult {
   }
 
   // Reflection for "Knowledge and Skills Acquired": only from confirmed learning facts or learning sentences.
-  const learnFacts = uniqueCaseInsensitive(input.facts.map((f) => f.learning).filter(Boolean));
+  const learnFacts = uniqueCaseInsensitive([
+    ...noteSentences(input.learnings ?? ''),
+    ...input.facts.map((f) => f.learning).filter(Boolean), ...learning,
+  ]);
   let reflection = '';
   if (learnFacts.length) {
-    const parts = learnFacts.map((l) => {
-      const t = l.trim();
-      if (/^I\b/.test(t) || LEARN_RE.test(t.split(/\s+/).slice(0, 3).join(' '))) return ensurePeriod(capitalize(toFirstPersonClause(t, pn)));
-      return `I practiced ${asClause(t)} during the day.`;
-    });
-    reflection = parts.join(' ');
+    const parts = learnFacts.filter((l, i, all) => !all.slice(0, i).some((p) => overlapRatio(l, p) > 0.85)).map(learningSentence);
+    reflection = parts.map((part, i) => i > 0 ? part.replace(/^I learned that /, 'I also learned that ').replace(/^I learned about /, 'I also learned about ') : part).join(' ');
   } else if (learning.length) {
     reflection = learning.join(' ');
   } else {

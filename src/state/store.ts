@@ -9,7 +9,6 @@ import { initPlatform } from '@/platform';
 import type { Platform } from '@/platform/types';
 import { openServices, DB_FILES, type AppMode, type AppServices } from '@/services/app/services';
 import { freshAccount, type AccountAction } from '@/services/app/account';
-import { setHostedAccessKey } from '@/services/ai/hosted';
 import { setPdfEngine, browserPdfEngine } from '@/services/documents/render/pdf';
 import { appNow } from '@/services/app/context';
 
@@ -97,7 +96,6 @@ export const useApp = create<AppState>((set, get) => ({
     const backup = await s.backup.backupDatabase('manual');
     if (!backup.verified) throw new Error('Backup verification failed. Your records were not cleared.');
     if (action === 'delete' && s.mode === 'real') {
-      setHostedAccessKey('');
       const email = s.repo.db.get<{ secret_ref: string }>('SELECT secret_ref FROM email_provider_settings WHERE id=1');
       for (const key of new Set([s.repo.aiSettings().secretRef || 'ojt-autogen/ai-api-key', email?.secret_ref || 'ojt-autogen/smtp-password'])) await platform.secrets.remove(key);
     }

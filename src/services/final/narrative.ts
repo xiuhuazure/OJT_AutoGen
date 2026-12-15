@@ -173,8 +173,6 @@ export class NarrativeReportService {
     const drafts = composeSections(this.repo, src);
     const generated: string[] = [];
     const skipped: string[] = [];
-    const aiReady = !!(opts.useAI && this.ai && (await this.ai.status()).ready);
-    const sourceText = aiReady ? sourcesText(src, this.repo) : '';
     for (const def of SECTIONS) {
       if (def.kind !== 'generated') continue;
       const cur = this.section(def.key);
@@ -184,19 +182,11 @@ export class NarrativeReportService {
         continue;
       }
       let text = drafts[def.key] ?? '';
-      if (aiReady && def.instruction && text) {
-        try {
-          const r = await this.ai!.section(`${def.instruction} Improve this draft's flow without adding facts:\n"""${text}"""`, sourceText);
-          if (r.text.trim()) text = r.text.trim();
-        } catch {
-          /* keep the offline draft */
-        }
-      }
       this.upsert(def.key, text, text ? 'generated' : 'empty');
       generated.push(def.key);
     }
     this.repo.setSetting('narrative_report_fingerprint', this.fingerprint(src));
-    this.repo.audit('narrative_report_generated', 'narrative_report', 'final', { generated, skipped, ai: !!aiReady });
+    this.repo.audit('narrative_report_generated', 'narrative_report', 'final', { generated, skipped, ai: false });
     return { generated, skipped };
   }
 

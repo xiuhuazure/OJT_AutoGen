@@ -28,7 +28,7 @@ company facts, and personal reflections are never invented.
 | UI | React 19 + TypeScript + Vite, zustand state, hash router |
 | Database | SQLite (sql.js / WASM), persisted atomically as one file in the app-data folder |
 | Documents | One `AcademicDocument` model rendered to DOCX (`docx`) and PDF (`pdfmake`); DTR also XLSX (`exceljs`); defense PPTX (`pptxgenjs`); ZIP (`jszip`) |
-| Optional AI | Anthropic SDK or any OpenAI-compatible endpoint. Off by default; requires consent; every output is a draft |
+| Narrative writing | Local grammar, topic grouping and transition rules; no AI service or API key |
 | Tests | Vitest (unit + integration with real files), Playwright E2E, `cargo test` |
 
 ## Getting started
@@ -67,7 +67,7 @@ New document exports include **DOCX, PDF, TXT and standalone HTML**. Find them i
 
 The same app also runs as a website. Nothing is uploaded: the database is kept in the browser
 (IndexedDB). In Chrome and Edge, documents are saved to a folder the student picks. Other browsers
-keep them in browser storage and download a file when you open it. Website AI drafting is available after the owner activates the protected Worker endpoint; users must opt in and supply the access key for their session. See [Website AI setup](docs/WEBSITE_AI.md). Provider API keys and email
+keep them in browser storage and download a file when you open it. Narrative drafting runs entirely on the device using writing rules; no AI endpoint is used. Email
 reminders use the desktop app's credential store. Reminders fire
 only while the tab is open.
 

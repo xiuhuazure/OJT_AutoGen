@@ -1,0 +1,54 @@
+import { expect, test } from '@playwright/test';
+test.use({ channel: 'msedge' });
+async function demo(page: import('@playwright/test').Page) {
+  await page.goto('/');
+  await page.getByText('Explore with DEMO DATA').click();
+  await page.getByRole('button', { name: 'Browse', exact: true }).click();
+  await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Your day, documented.' })).toBeVisible();
+}
+
+
+test('local writer develops first-person paragraphs, keeps reflections and supports editing without AI requests', async ({ page }) => {
+  await page.addInitScript(() => { delete (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker; });
+  const aiRequests: string[] = [];
+  page.on('request', (request) => { if (/api\/journal|anthropic|openai|workers-ai/.test(request.url())) aiRequests.push(request.url()); });
+  await demo(page);
+  await page.goto('/#/journal/daily?date=2026-12-21');
+  await page.getByPlaceholder(/Write naturally/).fill('First online meet Orientation\nDiscussed about projects and works to be assigned\nStart the initial draft of planning for the system improvement.');
+  await page.getByLabel('Learnings and discoveries (optional)', { exact: true }).fill('Planning comes before development. Gantt charts help organize activities.');
+  await page.getByLabel('Additional context, challenges or next steps (optional)', { exact: true }).fill('Sir David said we could ask questions about the assigned work.');
+  await page.getByRole('button', { name: 'Generate narrative', exact: true }).click();
+  const narrative = page.getByRole('textbox', { name: 'Journal narrative', exact: true });
+  await expect(narrative).toContainText('I attended my first online orientation');
+  await expect(narrative).toContainText('I started an initial plan');
+  await expect(narrative).toContainText('Sir David said');
+  await expect(page.getByRole('textbox', { name: 'Closing reflection', exact: true })).toContainText('I learned that planning comes before development');
+  await page.getByText(/Read the complete story/).click();
+  await expect(page.locator('.prosebox p')).toHaveCount(4);
+  await narrative.click(); await narrative.press('ControlOrMeta+A');
+  const toolbar = page.getByRole('toolbar', { name: 'Journal narrative formatting', exact: true });
+  await toolbar.getByRole('button', { name: 'Bold selection', exact: true }).click();
+  await page.getByRole('button', { name: 'Save narrative', exact: true }).click();
+  await expect(page.locator('.toast').filter({ hasText: 'Narrative saved.' }).first()).toBeVisible();
+  await page.reload();
+  await expect(narrative.locator('span[style*="font-weight:bold"]').first()).toBeVisible();
+  await page.goto('/#/settings?tab=ai');
+  await expect(page.getByText('Local · no AI', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('API key', { exact: true })).toHaveCount(0);
+  expect(aiRequests).toEqual([]);
+});
+
+test('sparse notes stay honest without invented learning or supervisor comments', async ({ page }) => {
+  await page.addInitScript(() => { delete (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker; });
+  await demo(page);
+  await page.goto('/#/journal/daily?date=2026-12-21');
+  await page.getByPlaceholder(/Write naturally/).fill('Attended online orientation. Started an initial plan for system improvement.');
+  await page.getByRole('button', { name: 'Generate narrative', exact: true }).click();
+  await expect(page.getByText(/Drafted on your device using writing rules/)).toBeVisible();
+  const narrative = page.getByRole('textbox', { name: 'Journal narrative', exact: true });
+  await expect(narrative).toContainText('I attended');
+  await expect(narrative).not.toContainText('Sir David');
+  await expect(narrative).not.toContainText('This activity formed part');
+  await expect(page.getByRole('textbox', { name: 'Closing reflection', exact: true })).toBeEmpty();
+});

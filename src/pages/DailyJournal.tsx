@@ -51,8 +51,7 @@ function DayEditor({ date, today, prepare }: { date: ISODate; today: ISODate; pr
   const organize = async (useAI = true) => {
     setBusy(true);
     const r = await act(() => s.daily.process(date, { useAI }), 'Journal narrative drafted. Review and edit it before confirming.');
-    if (r?.aiError) setAiNote(`AI drafting was unavailable (${r.aiError}); an offline draft was created instead.`);
-    else if (r) setAiNote(r.usedAI ? 'Drafted from your activities, learning and context. Review the story against what happened before confirming.' : 'Offline cleanup draft: this mode corrects and organizes recorded wording. For flowing prose like the example, enable a configured AI provider in Settings → AI drafting.');
+    if (r) setAiNote('Drafted on your device using writing rules, without AI. Review the wording and make any changes before confirming.');
     setBusy(false);
   };
 
@@ -221,7 +220,6 @@ function NotesCard({ date, locked, busy, onOrganize, onOrganizeOffline, hasDraft
   const [writing, setWriting] = useState(() => s.repo.getSetting(`daily_writing_input:${date}`, { learnings: '', additionalContext: '' }));
   const updateWriting = (patch: Partial<typeof writing>) => { const next = { ...writing, ...patch }; setWriting(next); s.repo.setSetting(`daily_writing_input:${date}`, next); };
   const carry = s.daily.ongoingFromPrevious(date);
-  const aiOn = s.repo.aiSettings().enabled;
   return (
     <Card title="What did you work on?" right={<span className="tiny">Autosaved locally</span>}>
       {carry.length > 0 && !note && !locked && (
@@ -244,8 +242,7 @@ function NotesCard({ date, locked, busy, onOrganize, onOrganizeOffline, hasDraft
       <Field label="Additional context, challenges or next steps (optional)"><textarea rows={2} disabled={locked} value={writing.additionalContext} onChange={(e) => updateWriting({ additionalContext: e.target.value })} placeholder="e.g. What Sir David said, how you felt, a difficulty, or what you will work on next." /></Field>
       {!locked && (
         <div className="row mt">
-          <button className="btn primary" disabled={!note.trim() || busy} onClick={onOrganize}><Wand2 size={14} /> {busy ? 'Drafting…' : aiOn ? hasDraft ? 'Regenerate narrative' : 'Generate narrative' : hasDraft ? 'Re-organize note' : 'Organize into journal'}</button>
-          {aiOn && <button className="btn small" disabled={!note.trim() || busy} onClick={onOrganizeOffline}>Offline draft only</button>}
+          <button className="btn primary" disabled={!note.trim() || busy} onClick={onOrganize}><Wand2 size={14} /> {busy ? 'Drafting…' : hasDraft ? 'Regenerate narrative' : 'Generate narrative'}</button>
           {hasDraft && <span className="tiny">Re-organizing replaces the draft; your previous versions stay in history.</span>}
         </div>
       )}
@@ -272,7 +269,7 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
   };
   const words = [text, refl].join(' ').trim() ? [text, refl].join(' ').trim().split(/\s+/).length : 0;
   return (
-    <Card title="Journal narrative" right={<><Pill tone={log.draft_source === 'ai' ? 'amber' : ''}>{log.draft_source === 'ai' ? 'AI draft' : 'Offline draft'}</Pill><span className="tiny">{words} words</span></>}>
+    <Card title="Journal narrative" right={<><Pill tone={log.draft_source === 'ai' ? 'amber' : ''}>{log.draft_source === 'ai' ? 'Earlier draft' : 'Local draft'}</Pill><span className="tiny">{words} words</span></>}>
       {aiNote && <Notice tone="amber">{aiNote}</Notice>}
       {suggestedReflection && <Notice>The closing reflection is suggested from the activities you entered. Review it, then use Save narrative to accept it or save your changes.</Notice>}
       <p className="small">The writing standard is a natural first-person student story: 3–4 paragraphs, around 250–400 words when your notes support it, with the reflection last. Sparse notes stay shorter instead of being padded. You can edit the generated draft below.</p>

@@ -73,7 +73,6 @@ function Narrative() {
   const [pdf, setPdf] = useState<Uint8Array | null>(null);
   const [busy, setBusy] = useState(false);
   const stale = n.stale();
-  const aiOn = s.repo.aiSettings().enabled;
   const generate = async (useAI: boolean) => {
     setBusy(true);
     const r = await act(() => n.generate({ useAI }));
@@ -86,7 +85,6 @@ function Narrative() {
       <Card title="Sections" right={<Pill>{comp.done}/{comp.total}</Pill>}>
         <div className="row" style={{ marginBottom: 8 }}>
           <button className="btn small primary" disabled={busy} onClick={() => generate(false)}><Wand2 size={13} /> {busy ? 'Drafting…' : 'Draft from records'}</button>
-          {aiOn && <button className="btn small" disabled={busy} onClick={() => generate(true)}>With AI</button>}
         </div>
         {stale && <div className="tiny" style={{ color: '#b7791f', marginBottom: 6 }}>Records changed since the last draft.</div>}
         <div className="sectionlist">

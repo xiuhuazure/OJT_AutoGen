@@ -20,7 +20,6 @@ import { extractOffline, type ExtractedActivity, type ExtractionResult } from '@
 import { composeDailyNarrative, firstWords, rewriteOffline, type ComposeFacts, type RewriteAction } from '@/services/narrative/compose';
 import { checkNarrative, type QualityFlag } from '@/services/narrative/quality';
 import { dailyStory, dailyStoryIssues } from '@/services/narrative/dailyStory';
-import { HOSTED_JOURNAL_MODEL } from '@/services/ai/journalPrompt';
 import { toolCategory } from '@/services/narrative/lexicon';
 import type { AIService } from '@/services/ai/provider';
 import type { ActivityStatus, AttendanceRecord, DailyActivity, DailyLog } from '@/types/domain';
@@ -195,67 +194,45 @@ export class DailyService {
     return l.approved_narrative || l.edited_narrative || l.narrative_draft;
   }
 
-  /** Organize the note: extract facts and draft the narrative (AI if enabled + consented, else offline). */
+  /** Organize the note using local rules only; legacy AI preferences are ignored. */
   async process(date: ISODate, opts: { useAI?: boolean } = {}): Promise<ProcessResult> {
     const log = this.ensureLog(date);
     const activities = log.original_note.trim();
     if (!activities) throw new Error('Write a quick note first.');
     const input = this.repo.getSetting(`daily_writing_input:${date}`, { learnings: '', additionalContext: '' });
     const activityAndContext = [activities, input.additionalContext].filter(Boolean).join('\n\n');
-    const note = [activityAndContext, input.learnings].filter(Boolean).join('\n\n');
     const prefs = this.repo.writingPreferences();
     const neighbours = this.weekNeighbours(date);
     const otherOpenings = neighbours.map((l) => firstWords(this.narrativeOf(l))).filter(Boolean);
 
-    let extraction: ExtractionResult | null = null;
-    let narrative = '';
-    let reflection = '';
-    let usedAI = false;
-    let aiError: string | null = null;
-    let suggestedReflection = false;
+    const usedAI = false;
+    const aiError: string | null = null;
     const flags: string[] = [];
-
     const carry = this.ongoingFromPrevious(date)[0];
-    if (opts.useAI !== false && this.ai && (await this.ai.status()).ready) {
-      try {
-        extraction = await this.ai.extract(note);
-        const factsText = extraction.activities.map((a, i) => `${i + 1}. ${JSON.stringify(a)}`).join('\n');
-        const n = await this.ai.narrative(note, factsText, 'detailed', otherOpenings, { date, company: this.repo.placement()?.company_name ?? '', activities, learnings: input.learnings, additionalContext: input.additionalContext });
-        narrative = n.narrative;
-        reflection = n.reflection;
-        flags.push(...n.flags);
-        usedAI = true;
-      } catch (e) {
-        aiError = e instanceof Error ? e.message : String(e);
-        extraction = null;
-      }
-    }
-    if (!extraction) {
-      extraction = extractOffline(activityAndContext, carry ? { carryOver: { title: carry.title } } : {});
-      const facts: ComposeFacts[] = extraction.activities.map((a) => ({ ...a, tools: a.tools.join(', ') }));
-      const c = composeDailyNarrative({ note: activityAndContext, facts, detail: 'detailed', otherOpenings, seed: this.info(date).dayNumber ?? 0 });
-      narrative = c.narrative;
-      reflection = input.learnings.trim() || c.reflection;
-      flags.push(...c.flags.filter((flag) => !input.learnings.trim() || !/^No learning was recorded/.test(flag)));
-    }
+    const extraction = extractOffline(activityAndContext, carry ? { carryOver: { title: carry.title } } : {});
+    const facts: ComposeFacts[] = extraction.activities.map((a) => ({ ...a, tools: a.tools.join(', ') }));
+    const c = composeDailyNarrative({
+      note: activityAndContext, facts, detail: prefs.detail_level === 'concise' ? 'concise' : 'detailed', otherOpenings,
+      seed: this.info(date).dayNumber ?? 0, learnings: input.learnings,
+    });
+    let narrative = c.narrative;
+    const reflection = c.reflection;
+    flags.push(...c.flags);
     flags.push(...extraction.flags);
-    this.repo.setSetting(`reflection_suggested:${date}`, suggestedReflection);
-    if (suggestedReflection) flags.push('The closing reflection is a suggested interpretation of your activities. Review it and save the narrative before confirming.');
+    this.repo.setSetting(`reflection_suggested:${date}`, false);
     const story = dailyStory(narrative, reflection);
     narrative = (reflection.trim() ? story.slice(0, -1) : story).join('\n\n');
 
     const now = nowIso();
-    const ai = this.repo.aiSettings();
-    const aiModel = ai.provider === 'hosted' ? HOSTED_JOURNAL_MODEL : ai.model;
     this.db.tx(() => {
       this.replaceActivities(log.id, extraction!.activities.map((a) => toActivityInput(a, carry && a.status === 'ongoing' ? carry.id : null)));
       this.db.run(
         `UPDATE daily_logs SET narrative_draft=?, reflection_draft=?, edited_narrative='', draft_source=?, ai_provider=?, ai_model=?, generated_at=?,
          review_flags=?, follow_up_questions=?, state=?, updated_at=? WHERE id=?`,
-        [narrative, reflection, usedAI ? 'ai' : 'offline', usedAI ? ai.provider : '', usedAI ? aiModel : '', now, JSON.stringify(flags), JSON.stringify(extraction!.questions), usedAI ? 'ai_draft' : 'student_review', now, log.id],
+        [narrative, reflection, 'offline', '', '', now, JSON.stringify(flags), JSON.stringify(extraction!.questions), 'student_review', now, log.id],
       );
-      this.repo.addNarrativeVersion(log.id, 'generated', narrative, reflection, usedAI ? 'ai' : 'offline', usedAI ? ai.provider : '', usedAI ? aiModel : '');
-      this.repo.audit('daily_processed', 'daily_log', log.id, { date, source: usedAI ? 'ai' : 'offline', aiError });
+      this.repo.addNarrativeVersion(log.id, 'generated', narrative, reflection, 'offline', '', '');
+      this.repo.audit('daily_processed', 'daily_log', log.id, { date, source: 'offline' });
     });
     const updated = this.repo.dailyLog(date)!;
     return {

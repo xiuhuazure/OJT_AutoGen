@@ -1,21 +1,19 @@
 /**
  * Settings: profile & placement, schedule, document format, reminders
  * (channels, quiet hours, history), email (consent + OS keychain password),
- * AI drafting (consent + keychain key), evidence cadence, checklists, and data
+ * Local writing method, evidence cadence, checklists, and data
  * mode (real vs DEMO DATA). Secrets never touch SQLite, workspace files, or logs.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { KeyRound, Send, Bell } from 'lucide-react';
 import { useServices, act, useApp } from '@/state/store';
 import { setQuery, useRoute } from '@/state/router';
-import { AI_SECRET_KEY, DEFAULT_ANTHROPIC_MODEL } from '@/services/ai/provider';
-import { hostedAccessKey, setHostedAccessKey } from '@/services/ai/hosted';
 import { DEFAULT_DOCUMENT_FORMAT } from '@/services/db/repo';
 import { nowIso } from '@/services/db/sqlite';
 import { imageSize } from '@/services/documents/render/image';
 import type { ReminderSetting } from '@/services/reminders/engine';
 import type { EmailSettings } from '@/services/reminders/scheduler';
-import type { AISettings, DocumentFormatSettings, EvidenceCadenceSettings, QuietHours, WritingPreferences } from '@/types/domain';
+import type { DocumentFormatSettings, EvidenceCadenceSettings, QuietHours, WritingPreferences } from '@/types/domain';
 import { PlacementFields, ProfileFields, ScheduleFields, placementDraft, profileDraft, saveSchedule, scheduleDraft } from '@/components/forms';
 import { Card, Field, FileButton, Notice, PageHead, Pill, Switch, Tabs, useAsync, Modal } from '@/components/ui';
 
@@ -29,7 +27,7 @@ export function SettingsPage() {
     <div>
       <PageHead eyebrow="Workspace" title="Settings" sub="Everything is stored on this computer. Passwords and API keys go to your operating system's credential store, never into the database or workspace." />
       <Tabs<Tab>
-        tabs={[['profile', 'Profile & placement'], ['schedule', 'Schedule'], ['documents', 'Documents'], ['reminders', 'Reminders'], ['email', 'Email'], ['ai', 'AI drafting'], ['evidence', 'Evidence'], ['checklists', 'Checklists'], ['data', 'Account & data']]}
+        tabs={[['profile', 'Profile & placement'], ['schedule', 'Schedule'], ['documents', 'Documents'], ['reminders', 'Reminders'], ['email', 'Email'], ['ai', 'Writing method'], ['evidence', 'Evidence'], ['checklists', 'Checklists'], ['data', 'Account & data']]}
         value={tab}
         onChange={(t) => setQuery({ tab: t })}
       />
@@ -107,7 +105,7 @@ function DocumentsTab() {
       </Card>
       <Card title="Writing preferences">
         <Field label="Narrative detail"><select value={w.detail_level} onChange={(e) => setW({ ...w, detail_level: e.target.value as WritingPreferences['detail_level'] })}><option value="concise">Concise</option><option value="standard">Standard</option><option value="detailed">Detailed</option></select></Field>
-        <div className="tiny">The journal standard is a natural first-person student voice, 3–4 paragraphs and 250–400 words when supported by the notes. AI drafting follows that standard; offline cleanup uses the recorded wording without filler.</div>
+        <div className="tiny">The journal standard is a natural first-person student voice, 3–4 paragraphs and 250–400 words when supported by the notes. The built-in writer uses local grammar, topic and transition rules. Short notes produce shorter reports rather than invented activities.</div>
         <button className="btn primary mt" onClick={() => act(() => s.repo.saveWritingPreferences(w), 'Writing preferences saved.')}>Save</button>
       </Card>
     </div>
@@ -228,44 +226,10 @@ function EmailTab() {
 }
 
 function AITab() {
-  const s = useServices();
-  const platform = useApp((st) => st.platform)!;
-  const [a, setA] = useState<AISettings>(s.repo.aiSettings());
-  const [key, setKey] = useState('');
-  const rev = useApp((st) => st.rev);
-  const status = useAsync(() => s.ai.status(), [rev]);
-  const [test, setTest] = useState<string | null>(null);
-  const ref = a.secretRef || AI_SECRET_KEY;
-  useEffect(() => setTest(null), [a.provider]);
-  return (
-    <div className="grid g2">
-      <Card title="AI drafting (optional)" right={<Pill tone={status.data?.ready ? 'green' : ''}>{status.data?.ready ? 'Ready' : 'Off'}</Pill>}>
-        <p className="small muted" style={{ marginTop: 0 }}>Without AI, the built-in offline assistant organizes your notes. With AI enabled, your note text for the day is sent to the provider you choose to draft a narrative. Every AI output is a draft you review; hours and dates are never produced by AI.</p>
-        {status.data && <div className="tiny">{status.data.reason}</div>}
-        <label className="small row mt"><input type="checkbox" checked={!!a.consentAt} onChange={(e) => setA({ ...a, consentAt: e.target.checked ? nowIso() : null, enabled: e.target.checked ? a.enabled : false })} /> I understand my notes are sent to the selected provider when I use AI drafting.</label>
-        <div className="formgrid mt">
-          <Field label="Provider"><select value={a.provider} onChange={(e) => setA({ ...a, provider: e.target.value as AISettings['provider'] })}><option value="none">None (offline only)</option><option value="hosted">Website AI (owner setup required)</option><option value="anthropic">Anthropic (Claude)</option><option value="openai_compatible">OpenAI-compatible endpoint</option></select></Field>
-          {a.provider !== 'hosted' && <Field label="Model"><input value={a.model} placeholder={a.provider === 'anthropic' ? DEFAULT_ANTHROPIC_MODEL : ''} onChange={(e) => setA({ ...a, model: e.target.value })} /></Field>}
-          {a.provider === 'openai_compatible' && <Field label="Base URL (HTTPS)" className="full"><input value={a.baseUrl} onChange={(e) => setA({ ...a, baseUrl: e.target.value })} placeholder="https://…/v1" /></Field>}
-        </div>
-        {a.provider === 'hosted' && <Notice>The site owner must activate the AI endpoint before this option can generate prose. When enabled, only the selected day's date, company, activities, learnings and extra context are sent to Cloudflare's model. Photos and your complete journal database stay local.</Notice>}
-        <div className="row"><Switch on={a.enabled} onChange={(v) => setA({ ...a, enabled: v })} label="Enable AI drafting" /><span className="small">Enable AI drafting</span></div>
-        <div className="row mt">
-          <button className="btn primary" disabled={a.enabled && (!a.consentAt || a.provider === 'none')} onClick={() => act(() => s.repo.setSetting('ai', { ...a, secretRef: ref }), 'AI settings saved.')}>Save</button>
-          <button className="btn" disabled={!status.data?.ready} onClick={async () => setTest((await act(() => s.ai.testConnection())) ?? null)}>Test connection</button>
-        </div>
-        {test && <Notice tone="green">{test}</Notice>}
-      </Card>
-      <Card title={a.provider === 'hosted' ? 'Website AI access key' : 'API key'}>
-        <p className="small muted" style={{ marginTop: 0 }}>{a.provider === 'hosted' ? 'Use the access key provided by the site owner. It is kept only for this browser tab session, outside backups and exported documents.' : 'Saved in your operating system’s credential store only.'}</p>
-        <Field label="API key"><input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} /></Field>
-        <div className="row">
-          <button className="btn primary" disabled={!key} onClick={() => act(async () => { if (a.provider === 'hosted') setHostedAccessKey(key); else { if (!(await platform.secrets.available())) throw new Error('The OS credential store is not available in this mode.'); await platform.secrets.set(ref, key.trim()); } setKey(''); }, a.provider === 'hosted' ? 'Access key saved for this tab session.' : 'API key saved to the credential store.')}><KeyRound size={13} /> Save key</button>
-          <button className="btn danger" onClick={() => act(() => a.provider === 'hosted' ? setHostedAccessKey('') : platform.secrets.remove(ref), 'Key removed.')}>Remove key</button>
-        </div>
-      </Card>
-    </div>
-  );
+  return <Card title="Built-in narrative writer" right={<Pill tone="green">Local · no AI</Pill>}>
+    <p>Your notes are turned into first-person paragraphs using grammar rules, activity topics and transitions. Learning appears at the end, and the original notes stay available for editing.</p>
+    <Notice>No AI account, API key or Cloudflare AI setup is needed. The writer runs on your device. Add learning or context when you have it; short notes stay honest instead of being padded with invented work.</Notice>
+  </Card>;
 }
 
 function EvidenceTab() {

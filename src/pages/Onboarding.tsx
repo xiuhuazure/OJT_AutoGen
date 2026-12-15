@@ -63,7 +63,7 @@ export function Onboarding() {
         {step === 'welcome' && (
           <Card>
             <h2 style={{ marginBottom: 6 }}>Welcome</h2>
-            <p className="small muted">OJT AutoGen keeps your attendance, daily journal, weekly documents, and evidence in a folder on this computer. Nothing is uploaded unless you turn on optional AI drafting or email reminders.</p>
+            <p className="small muted">OJT AutoGen keeps your attendance, daily journal, weekly documents, and evidence on this device. Narrative writing uses local rules, without AI. Email reminders are optional.</p>
             <div className="grid g2 mt">
               <button className="choice" onClick={() => setStep('profile')}>
                 <h3><UserRound size={16} /> Set up my OJT records</h3>
