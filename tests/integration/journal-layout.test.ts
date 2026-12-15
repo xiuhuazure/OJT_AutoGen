@@ -4,7 +4,6 @@ import { buildWeeklyJournal, type DocContext } from '@/services/documents/builde
 import { DEFAULT_DOCUMENT_FORMAT } from '@/services/db/repo';
 import { defaultHeaderLogos } from '@/services/documents/branding';
 import { composeDailyNarrative } from '@/services/narrative/compose';
-import { expandOfflineStory } from '@/services/narrative/longForm';
 import { renderPdf, setPdfEngine, buildPdfDefinition } from '@/services/documents/render/pdf';
 import { renderHtml } from '@/services/documents/render/text';
 import { nodePdfEngine } from '../helpers/pdfNode';
@@ -14,7 +13,7 @@ it('renders the journal header, leading figures and formatted story for layout i
   setPdfEngine(await nodePdfEngine());
   const note = 'First online meet Orientation\nDiscussed about Projects and works to be assigned\nStart the initial draft of planning for the system improvement.';
   const base = composeDailyNarrative({ note, facts: [], detail: 'detailed' });
-  const story = expandOfflineStory(note, base.narrative, base.reflection);
+  const story = { narrative: base.narrative, reflection: 'I learned that an initial plan helps organize the work before development.' };
   const context = { profile: { full_name: 'Layout Test Student', institution: 'PHINMA UPang College Urdaneta', degree_program: 'BS Information Technology' }, placement: { company_name: 'Layout Test Host', supervisor_name: 'Supervisor' }, format: DEFAULT_DOCUMENT_FORMAT, schedule: null, headerLogos: defaultHeaderLogos() } as DocContext;
   const days = ['2026-12-14', '2026-12-15'].map((date, i) => ({ date, dayNumber: i + 1, isWork: true, confirmed: true, narrative: story.narrative.replace('I attended', '**I attended**'), reflection: story.reflection, hours: 8 }));
   const data = { week: 1, start: '2026-12-14', end: '2026-12-18', totalHours: 16, days } as WeekData;

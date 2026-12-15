@@ -9,27 +9,27 @@ describe('daily story format', () => {
   it('requires the student’s first-person voice in both work and reflection', () => {
     expect(dailyStoryIssues('I checked the form. I fixed its spacing.', 'I learned to test the layout.')).toEqual([]);
     expect(dailyStoryIssues('The student checked the form. The student fixed its spacing.', 'The trainee learned to test the layout.').join(' ')).toMatch(/first.person/);
-    expect(dailyStoryIssues('I checked the form.', '')).toHaveLength(2);
+    expect(dailyStoryIssues('I checked the form.', '')).toEqual([]);
   });
-  it('ends a three-paragraph story with the recorded reflection', () => {
-    expect(dailyStory('I checked the form. I fixed its spacing.', 'I learned how spacing affects the layout.')).toEqual(['I checked the form.', 'I fixed its spacing.', 'I learned how spacing affects the layout.']);
+  it('keeps sparse prose honest without splitting sentences to simulate longer writing', () => {
+    expect(dailyStory('I checked the form. I fixed its spacing.', 'I learned how spacing affects the layout.')).toEqual(['I checked the form. I fixed its spacing.', 'I learned how spacing affects the layout.']);
   });
   it('formats a long day as four paragraphs without removing any recorded detail', () => {
-    const text = 'I checked the form. I found a gap. I changed the spacing. I tested the form. I checked the labels. I saved the changes. I reviewed the page. I sent my notes. I checked the file.';
+    const text = 'I checked the form. I found a gap. I changed the spacing.\n\nI tested the form. I checked the labels. I saved the changes.\n\nI reviewed the page. I sent my notes. I checked the file.';
     const reflection = 'I learned to check small screens.';
     const story = dailyStory(text, reflection);
     expect(story).toHaveLength(4);
     expect(story[3]).toBe(reflection);
-    expect(story.join(' ')).toBe(`${text} ${reflection}`);
+    expect(story.join(' ')).toBe(`${text.replace(/\n\n/g, ' ')} ${reflection}`);
   });
   it('keeps a detailed day to three paragraphs and never duplicates the ending', () => {
-    const text = 'I checked the form. I found a gap. I changed the spacing. I tested the form. I sent my notes. I saved the file.';
+    const text = 'I checked the form. I found a gap. I changed the spacing.\n\nI tested the form. I sent my notes. I saved the file.';
     const reflection = 'I learned to check small screens.';
     const story = dailyStory(`${text}\n\n${reflection}`, reflection);
     expect(story).toHaveLength(3);
     expect(story[2]).toBe(reflection);
     expect(story.join(' ').match(/I learned/g)).toHaveLength(1);
-    expect(story.join(' ')).toBe(`${text} ${reflection}`);
+    expect(story.join(' ')).toBe(`${text.replace(/\n\n/g, ' ')} ${reflection}`);
   });
   it('does not pad sparse notes with work or learning that was never supplied', () => {
     const result = composeDailyNarrative({ note: 'Attended orientation.', facts: [], detail: 'detailed' });

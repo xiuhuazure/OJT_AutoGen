@@ -5,6 +5,7 @@ src-tauri/gen/
 .devbridge-data/
 test-results/
 tmp/pdfs/
+tmp/worker-build/
 playwright-report/
 *.log
 .env

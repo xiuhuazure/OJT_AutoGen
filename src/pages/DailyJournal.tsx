@@ -52,7 +52,7 @@ function DayEditor({ date, today, prepare }: { date: ISODate; today: ISODate; pr
     setBusy(true);
     const r = await act(() => s.daily.process(date, { useAI }), 'Journal narrative drafted. Review and edit it before confirming.');
     if (r?.aiError) setAiNote(`AI drafting was unavailable (${r.aiError}); an offline draft was created instead.`);
-    else if (r) setAiNote(r.usedAI ? 'Drafted with your configured AI provider. Treat it as a draft: check every sentence against what actually happened.' : null);
+    else if (r) setAiNote(r.usedAI ? 'Drafted from your activities, learning and context. Review the story against what happened before confirming.' : 'Offline cleanup draft: this mode corrects and organizes recorded wording. For flowing prose like the example, enable a configured AI provider in Settings → AI drafting.');
     setBusy(false);
   };
 
@@ -218,6 +218,8 @@ function AttendanceCard({ date, locked }: { date: ISODate; locked: boolean }) {
 function NotesCard({ date, locked, busy, onOrganize, onOrganizeOffline, hasDraft }: { date: ISODate; locked: boolean; busy: boolean; onOrganize: () => void; onOrganizeOffline: () => void; hasDraft: boolean }) {
   const s = useServices();
   const [note, setNote] = useState(s.repo.dailyLog(date)?.original_note ?? '');
+  const [writing, setWriting] = useState(() => s.repo.getSetting(`daily_writing_input:${date}`, { learnings: '', additionalContext: '' }));
+  const updateWriting = (patch: Partial<typeof writing>) => { const next = { ...writing, ...patch }; setWriting(next); s.repo.setSetting(`daily_writing_input:${date}`, next); };
   const carry = s.daily.ongoingFromPrevious(date);
   const aiOn = s.repo.aiSettings().enabled;
   return (
@@ -238,9 +240,11 @@ function NotesCard({ date, locked, busy, onOrganize, onOrganizeOffline, hasDraft
         placeholder={'Write naturally — bullet points or sentences. For example:\n- fixed the navbar on mobile using React and Tailwind\n- the dropdown overlapped the hero; fixed with z-index\n- supervisor said to also test on Safari'}
       />
       <div className="tiny">Mention what you did, the tools you used, what you produced, any problem and how you solved it, and what you learned. Only what you write is used — nothing is invented.</div>
+      <Field label="Learnings and discoveries (optional)" className="mt"><textarea rows={2} disabled={locked} value={writing.learnings} onChange={(e) => updateWriting({ learnings: e.target.value })} placeholder="e.g. I learned how a Gantt chart helps organize a project timeline." /></Field>
+      <Field label="Additional context, challenges or next steps (optional)"><textarea rows={2} disabled={locked} value={writing.additionalContext} onChange={(e) => updateWriting({ additionalContext: e.target.value })} placeholder="e.g. What Sir David said, how you felt, a difficulty, or what you will work on next." /></Field>
       {!locked && (
         <div className="row mt">
-          <button className="btn primary" disabled={!note.trim() || busy} onClick={onOrganize}><Wand2 size={14} /> {busy ? 'Organizing…' : hasDraft ? 'Re-organize note' : 'Organize into journal'}</button>
+          <button className="btn primary" disabled={!note.trim() || busy} onClick={onOrganize}><Wand2 size={14} /> {busy ? 'Drafting…' : aiOn ? hasDraft ? 'Regenerate narrative' : 'Generate narrative' : hasDraft ? 'Re-organize note' : 'Organize into journal'}</button>
           {aiOn && <button className="btn small" disabled={!note.trim() || busy} onClick={onOrganizeOffline}>Offline draft only</button>}
           {hasDraft && <span className="tiny">Re-organizing replaces the draft; your previous versions stay in history.</span>}
         </div>
@@ -271,7 +275,7 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
     <Card title="Journal narrative" right={<><Pill tone={log.draft_source === 'ai' ? 'amber' : ''}>{log.draft_source === 'ai' ? 'AI draft' : 'Offline draft'}</Pill><span className="tiny">{words} words</span></>}>
       {aiNote && <Notice tone="amber">{aiNote}</Notice>}
       {suggestedReflection && <Notice>The closing reflection is suggested from the activities you entered. Review it, then use Save narrative to accept it or save your changes.</Notice>}
-      <p className="small">Write as the OJT student in first person: “I worked on…”, “I checked…” and “I learned…”. Use 3–4 detailed paragraphs, with your reflection last. Describe your tasks, steps, tools, checks, results and unfinished work in simple words. Aim for about 350–500 words when your recorded details support it.</p>
+      <p className="small">The writing standard is a natural first-person student story: 3–4 paragraphs, around 250–400 words when your notes support it, with the reflection last. Sparse notes stay shorter instead of being padded. You can edit the generated draft below.</p>
       <RichNarrative value={text} onChange={setText} disabled={locked} label="Journal narrative" />
       {!locked && (
         <div className="row" style={{ marginTop: 6 }}>
@@ -282,7 +286,7 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
         </div>
       )}
       {hint && <div className="tiny mt">{hint}</div>}
-      <Field label="Closing reflection — what you learned today" className="mt" hint="This becomes the last paragraph of your daily story.">
+      <Field label="Closing reflection — what you learned today" className="mt" hint="This becomes the last paragraph when learning is recorded. Leave it empty if none was provided.">
         <RichNarrative value={refl} onChange={setRefl} disabled={locked} label="Closing reflection" />
       </Field>
       <details className="mt"><summary>Read the complete story · {dailyStory(text, refl).length} paragraphs</summary><div className="prosebox mt" dangerouslySetInnerHTML={{ __html: richHtml(dailyStory(text, refl).join('\n\n')) }} /></details>

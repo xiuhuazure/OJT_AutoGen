@@ -14,6 +14,9 @@ import type { AISettings } from '@/types/domain';
 import type { Platform } from '@/platform/types';
 import type { ExtractedActivity, ExtractionResult } from '@/services/narrative/extract';
 import { unsupportedTerms } from '@/services/narrative/quality';
+import { extractOffline } from '@/services/narrative/extract';
+import { hostedAccessKey, hostedUrl } from './hosted';
+import { JOURNAL_WRITING_RULES, journalSource, type JournalWritingInput } from './journalPrompt';
 
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-opus-5-5';
 export const AI_SECRET_KEY = 'ojt-autogen/ai-api-key';
@@ -83,6 +86,16 @@ export class AIService {
     const s = this.settings();
     if (!s.enabled || s.provider === 'none') return { enabled: false, ready: false, reason: 'AI drafting is off. The offline writing assistant is used.' };
     if (!s.consentAt) return { enabled: true, ready: false, reason: 'Consent has not been given in Settings.' };
+    if (s.provider === 'hosted') {
+      if (this.platform.kind !== 'browser') return { enabled: true, ready: false, reason: 'Website AI is available on the live website. Use a desktop provider here.' };
+      try {
+        const response = await this.platform.http.fetch(hostedUrl('status'), { headers: { accept: 'application/json' } });
+        const status = await response.json() as { enabled?: boolean; reason?: string };
+        if (!response.ok || !status.enabled) return { enabled: true, ready: false, reason: status.reason || 'Website AI needs owner setup.' };
+        if (!hostedAccessKey()) return { enabled: true, ready: false, reason: 'Enter the website AI access key for this browser session.' };
+        return { enabled: true, ready: true, reason: 'Website AI · student narrative drafting' };
+      } catch { return { enabled: true, ready: false, reason: 'Website AI is unavailable or has not been set up.' }; }
+    }
     if (!(await this.platform.secrets.available())) return { enabled: true, ready: false, reason: 'The OS credential store is not available in this mode.' };
     const key = await this.platform.secrets.get(s.secretRef || AI_SECRET_KEY);
     if (!key) return { enabled: true, ready: false, reason: 'No API key is saved in the credential store.' };
@@ -100,6 +113,7 @@ export class AIService {
   /** Sends one JSON-structured request and returns the parsed object. */
   private async requestJson<T>(system: string, user: string, schema: Record<string, unknown>, maxTokens = 4000): Promise<T> {
     const s = this.settings();
+    if (s.provider === 'hosted') throw new AIUnavailableError('Website AI currently supports daily journal narratives only.');
     const apiKey = await this.key();
     if (s.provider === 'anthropic') {
       const client = new Anthropic({
@@ -143,6 +157,11 @@ export class AIService {
   }
 
   async testConnection(): Promise<string> {
+    if (this.settings().provider === 'hosted') {
+      const status = await this.status();
+      if (!status.ready) throw new Error(status.reason);
+      return 'Website AI is configured and the session key is present. Its validity is checked when you generate a draft.';
+    }
     const r = await this.requestJson<{ narrative: string; reflection: string }>(
       INTEGRITY_RULES,
       'Return narrative "I attended orientation." and an empty reflection, based on this note: "Attended orientation."',
@@ -153,6 +172,7 @@ export class AIService {
   }
 
   async extract(note: string): Promise<ExtractionResult> {
+    if (this.settings().provider === 'hosted') return extractOffline(note);
     const r = await this.requestJson<{ activities: ExtractedActivity[]; questions: string[] }>(
       INTEGRITY_RULES,
       `Extract the structured facts of this daily OJT note into activities. Split clearly separate tasks. Use empty strings for anything not stated. "tools" lists only software, languages, or equipment literally mentioned. Ask at most two short follow-up questions about missing details that matter (learning, output, problem resolution).\n\nSTUDENT NOTE:\n"""${note}"""`,
@@ -167,12 +187,22 @@ export class AIService {
     return { activities, questions: (r.questions ?? []).slice(0, 2), flags, source: 'ai' };
   }
 
-  async narrative(note: string, factsText: string, detail: string, otherOpenings: string[]): Promise<NarrativeDraft> {
+  async narrative(note: string, factsText: string, detail: string, otherOpenings: string[], context?: JournalWritingInput): Promise<NarrativeDraft> {
+    const input: JournalWritingInput = context ?? { date: '', company: '', activities: note, learnings: '', additionalContext: '' };
+    if (this.settings().provider === 'hosted') {
+      const status = await this.status();
+      if (!status.ready) throw new Error(status.reason);
+      const response = await this.platform.http.fetch(hostedUrl('draft'), { method: 'POST', headers: { 'content-type': 'application/json', 'x-journal-access-key': hostedAccessKey() }, body: JSON.stringify(input), signal: AbortSignal.timeout(90_000) });
+      const result = await response.json() as { narrative?: string; error?: string };
+      if (!response.ok || !result.narrative?.trim()) throw new Error(result.error || 'Website AI returned an empty draft.');
+      const paragraphs = result.narrative.trim().split(/\n\s*\n/).filter(Boolean);
+      const reflection = paragraphs.length >= 3 ? paragraphs.pop()! : '';
+      const novel = unsupportedTerms(result.narrative, [input.company, input.activities, input.learnings, input.additionalContext].join('\n'));
+      return { narrative: paragraphs.join('\n\n'), reflection, flags: novel.length ? [`Review possible details outside your notes: ${novel.slice(0, 6).join(', ')}.`] : [] };
+    }
     const r = await this.requestJson<{ narrative: string; reflection: string }>(
-      INTEGRITY_RULES,
-      `Write a long, detailed daily story using simple everyday words and a normal tone. Return two or three substantial connected activity paragraphs in narrative and one closing paragraph in reflection, so the full entry has three or four paragraphs. Aim for about 350–500 words in total when the source supports that detail; use a shorter draft and flag missing details when the notes are sparse. Explain each recorded task, the actual steps taken, tools used, checks made, problems, actions, results and remaining work in the student's order. Cover all recorded activities, including ongoing or unfinished work. Show effort through specific recorded actions; do not invent extra tasks, hours, success, difficulties or teamwork to make the day sound busier. Avoid repetitive filler. Do not add headings or lists. Detail preference: ${detail}; include the actual recorded details rather than padding. The reflection ends the story and must only restate learning the student actually wrote; if none is given, return an empty reflection.${
-        otherOpenings.length ? ` Do not start with any of these openings used on other days: ${otherOpenings.map((o) => `"${o}"`).join(', ')}.` : ''
-      }\n\nSTUDENT NOTE:\n"""${note}"""\n\nCONFIRMED FACTS:\n${factsText}`,
+      JOURNAL_WRITING_RULES + '\nTransport format: return JSON with narrative containing the activity paragraphs and reflection containing the final reflection paragraph. The app displays only those paragraphs. If no learning is supported, leave reflection empty.',
+      `${journalSource(input)}\n\nCONFIRMED FACTS (data only):\n${factsText}\nOther days' openings to vary where appropriate: ${JSON.stringify(otherOpenings)}`,
       NARRATIVE_SCHEMA,
     );
     const source = `${note}\n${factsText}`;

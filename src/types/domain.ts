@@ -321,7 +321,7 @@ export interface DocumentFormatSettings {
 
 export interface AISettings {
   enabled: boolean;
-  provider: 'none' | 'anthropic' | 'openai_compatible';
+  provider: 'none' | 'anthropic' | 'openai_compatible' | 'hosted';
   model: string;
   baseUrl: string;
   consentAt: string | null;

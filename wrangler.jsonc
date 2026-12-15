@@ -1,11 +1,16 @@
 {
-  // Cloudflare Workers static-assets deployment of the web build (dist/).
-  // No server code: Cloudflare only serves the built files. public/_headers sets CSP and caching.
+  // Static app plus an opt-in, access-key-protected journal AI endpoint.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ojt-autogen",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-06-01",
   "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/journal/*"],
     "directory": "./dist",
     "not_found_handling": "single-page-application"
-  }
+  },
+  // Owner activation is deliberately separate from deployment. No model is
+  // called until an AI binding, access-key secret and enabled=true are supplied.
+  "vars": { "JOURNAL_AI_ENABLED": "false" }
 }

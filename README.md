@@ -67,8 +67,8 @@ New document exports include **DOCX, PDF, TXT and standalone HTML**. Find them i
 
 The same app also runs as a website. Nothing is uploaded: the database is kept in the browser
 (IndexedDB). In Chrome and Edge, documents are saved to a folder the student picks. Other browsers
-keep them in browser storage and download a file when you open it. Optional AI drafting and email
-reminders need the desktop app, because a browser has no safe place to keep keys. Reminders fire
+keep them in browser storage and download a file when you open it. Website AI drafting is available after the owner activates the protected Worker endpoint; users must opt in and supply the access key for their session. See [Website AI setup](docs/WEBSITE_AI.md). Provider API keys and email
+reminders use the desktop app's credential store. Reminders fire
 only while the tab is open.
 
 **Cloudflare Workers** (recommended): `wrangler.jsonc` serves `dist/` as static assets. Deploy
