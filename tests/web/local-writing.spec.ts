@@ -62,11 +62,11 @@ test('the compound planning note reads as a connected account with the reaction 
   await page.getByLabel('Learnings and discoveries (optional)', { exact: true }).fill('I learned that that planning is very important step for creating a system.');
   await page.getByRole('button', { name: 'Generate narrative', exact: true }).click();
   const narrative = page.getByRole('textbox', { name: 'Journal narrative', exact: true });
-  await expect(narrative).toContainText('I worked with the group on a project plan for the full 500 hours');
-  await expect(narrative).toContainText('As part of that plan, we were working out our roles');
-  await expect(narrative).toContainText('Our work also included assigning the project.');
+  await expect(narrative).toContainText('working with the group on a project plan that would cover all 500 hours');
+  await expect(narrative).toContainText('working out our roles and deciding what we wanted to achieve');
+  await expect(narrative).toContainText('setting milestones and working out the project assignment');
   await expect(narrative).not.toContainText('I felt accomplished');
   await expect(page.getByRole('textbox', { name: 'Closing reflection', exact: true })).toHaveText('I felt accomplished today. I also learned that planning is a very important step in creating a system.');
   await page.getByText(/Read the complete story/).click();
-  await expect(page.locator('.prosebox p')).toHaveCount(3);
+  await expect(page.locator('.prosebox p')).toHaveCount(4);
 });

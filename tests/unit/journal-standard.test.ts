@@ -10,10 +10,12 @@ it('turns group-planning notes into related paragraphs and closes with the recor
   const note = `${planningNote} I felt accomplished today.`;
   const extraction = extractOffline(note);
   const result = composeDailyNarrative({ note, facts: extraction.activities.map((a) => ({ ...a, tools: a.tools.join(', ') })), detail: 'detailed', learnings: 'I learned that that planning is very important step for creating a system.' });
-  expect(result.narrative.split('\n\n')).toHaveLength(2);
-  expect(result.narrative).toContain('I worked with the group on a project plan for the full 500 hours of OJT.');
-  expect(result.narrative).toContain('As part of that plan, we were working out our roles, objectives, goals, and milestones');
-  expect(result.narrative).toContain('Our work also included assigning the project.');
+  const paragraphs = result.narrative.split('\n\n');
+  expect(paragraphs).toHaveLength(3);
+  expect(paragraphs[0]).toContain('all 500 hours of our training');
+  expect(paragraphs[1]).toMatch(/roles.*objectives/);
+  expect(paragraphs[2]).toMatch(/milestones.*project assignment/);
+  expect(paragraphs.every((paragraph) => paragraph.split(/\s+/).length >= 30)).toBe(true);
   expect(result.narrative).not.toMatch(/I felt|A plan gives|Roles relate|assignment identifies/i);
   expect(result.reflection).toBe('I felt accomplished today. I also learned that planning is a very important step in creating a system.');
   expect(extraction.activities[0].status).toBe('ongoing');

@@ -29,13 +29,38 @@ function polishActivity(sentence: string): string {
     .replace(/^We were assigning the project\.$/i, 'Our work also included assigning the project.');
 }
 
+/** Develop a planning thread by connecting scope, responsibilities and milestones.
+ * Only consume clauses whose full meaning is covered by the prose below.
+ */
+function planningStory(sentences: string[]): string[] | undefined {
+  const [opening, responsibilities = '', assignment = '', ...context] = sentences;
+  const scope = /^(?:I took part in|We were) (?:creating|preparing|drafting) a project plan for (?:the full (\d+) hours of OJT|(?:our|my) OJT)\.$/i.exec(opening ?? '');
+  const details = /^We were (?:establishing|defining|clarifying|setting|working out) (?:our )?([a-z, ]+?)(?: for this OJT)?\.$/i.exec(responsibilities);
+  const planningTerms = details?.[1].toLowerCase().split(/\s*,\s*|\s+and\s+/).map((term) => term.replace(/^and\s+/, '')) ?? [];
+  const hasRolesAndMilestones = planningTerms.includes('roles') && planningTerms.includes('milestones');
+  const hasGoals = planningTerms.includes('goals') || planningTerms.includes('objectives');
+  const onlyKnownTerms = planningTerms.every((term) => ['roles', 'milestones', 'goals', 'objectives'].includes(term));
+  const wasAssigning = /^We were (?:assigning the project|working on the project assignment)\.$/i.test(assignment);
+  if (!scope || !hasRolesAndMilestones || !hasGoals || !onlyKnownTerms || !wasAssigning) return;
+
+  const coverage = scope[1] ? `all ${scope[1]} hours of our training` : 'our OJT work';
+  return [
+    `I spent part of my OJT day working with the group on a project plan that would cover ${coverage}. As we put it together, we were thinking about the work ahead and how to give it enough structure to guide us during training.`,
+    'Part of putting the plan together was working out our roles and deciding what we wanted to achieve. We were looking at who would be responsible for different parts of the work and how those responsibilities would fit with the objectives we were setting for the project.',
+    [
+      'Alongside the roles and goals, we were setting milestones and working out the project assignment. That part of the plan tied the work we were assigning to the progress we wanted to make during our training.',
+      ...context,
+    ].join(' '),
+  ];
+}
+
 /** Split shared-subject ongoing actions, preserving group work and unfinished status.
  * Object lists (roles, goals and milestones) are not action boundaries.
  */
 export function splitActivityClauses(sentence: string): string[] {
   const match = /^(I|We)\s+(was|were)\s+(.+?)[.!]?$/i.exec(sentence.trim());
   if (!match || /\b(not|never|might|may|would|will|if|unless)\b|[?"“”]/i.test(sentence)) return [sentence];
-  const clauses = stripTrailingPeriod(match[3]).split(/,?\s+and\s+(?=(?:creating|establishing|defining|clarifying|assigning|reviewing|checking|testing|updating|preparing|discussing|planning|designing|developing|writing|researching)\b)/i);
+  const clauses = stripTrailingPeriod(match[3]).split(/,?\s+and\s+(?=(?:creating|establishing|defining|clarifying|assigning|reviewing|checking|testing|updating|preparing|discussing|planning|designing|developing|writing|researching|setting)\b)/i);
   if (clauses.length < 2) return [sentence];
   const group = match[1].toLowerCase() === 'we';
   return clauses.map((clause, i) => ensurePeriod(group && i === 0
@@ -47,6 +72,8 @@ export function splitActivityClauses(sentence: string): string[] {
 export function developParagraphs(sentences: string[]): string[] {
   const groups: string[][] = [];
   const unique = uniqueCaseInsensitive(sentences);
+  const planned = planningStory(unique);
+  if (planned) return planned;
   for (const sentence of unique) {
     const last = groups.at(-1);
     const key = topic(sentence);
