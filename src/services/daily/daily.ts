@@ -310,9 +310,10 @@ export class DailyService {
     const log = this.ensureLog(date);
     const facts: ComposeFacts[] = this.repo.activities(log.id).map((a) => ({ ...a }));
     const current = log.edited_narrative || log.narrative_draft;
-    const r = rewriteOffline(action, current, { note: log.original_note, facts, detail: this.repo.writingPreferences().detail_level });
-    const text = action === 'restore' ? log.narrative_draft : r.text;
-    return { text, note: r.note };
+    if (action === 'restore') return { text: log.narrative_draft, note: 'Restored the last generated draft.' };
+    const writing = this.repo.getSetting(`daily_writing_input:${date}`, { learnings: '', additionalContext: '' });
+    const note = [log.original_note, writing.additionalContext].filter(Boolean).join('\n\n');
+    return rewriteOffline(action, current, { note, facts, detail: this.repo.writingPreferences().detail_level });
   }
 
   quality(date: ISODate): QualityFlag[] {

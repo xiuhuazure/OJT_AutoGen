@@ -237,7 +237,7 @@ function NotesCard({ date, locked, busy, onOrganize, onOrganizeOffline, hasDraft
         onChange={(e) => { setNote(e.target.value); s.daily.autosaveNote(date, e.target.value); }}
         placeholder={'Write naturally — bullet points or sentences. For example:\n- fixed the navbar on mobile using React and Tailwind\n- the dropdown overlapped the hero; fixed with z-index\n- supervisor said to also test on Safari'}
       />
-      <div className="tiny">Mention what you did, the tools you used, what you produced, any problem and how you solved it, and what you learned. Only what you write is used — nothing is invented.</div>
+      <div className="tiny">One line per activity is enough to start. For a fuller draft, add your part, a specific decision or result, and what was still in progress.</div>
       <Field label="Learnings and discoveries (optional)" className="mt"><textarea rows={2} disabled={locked} value={writing.learnings} onChange={(e) => updateWriting({ learnings: e.target.value })} placeholder="e.g. I learned how a Gantt chart helps organize a project timeline." /></Field>
       <Field label="Additional context, challenges or next steps (optional)"><textarea rows={2} disabled={locked} value={writing.additionalContext} onChange={(e) => updateWriting({ additionalContext: e.target.value })} placeholder="e.g. What Sir David said, how you felt, a difficulty, or what you will work on next." /></Field>
       {!locked && (
@@ -277,13 +277,13 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
       {!locked && (
         <div className="row" style={{ marginTop: 6 }}>
           <span className="tiny">Rewrite:</span>
-          {([['concise', 'More concise'], ['natural', 'More natural'], ['detail', 'Add detail from my facts'], ['transitions', 'Smoother transitions'], ['restore', 'Restore my wording']] as Array<[RewriteAction, string]>).map(([k, l]) => (
+          {([['concise', 'More concise'], ['natural', 'More natural'], ['detail', 'Rebuild from my notes'], ['transitions', 'Group related sentences'], ['restore', 'Restore generated draft']] as Array<[RewriteAction, string]>).map(([k, l]) => (
             <button key={k} className="btn small" onClick={() => rewrite(k)}>{l}</button>
           ))}
         </div>
       )}
       {hint && <div className="tiny mt">{hint}</div>}
-      <Field label="Closing reflection — what you learned today" className="mt" hint="This becomes the last paragraph when learning is recorded. Leave it empty if none was provided.">
+      <Field label="Closing reflection — what you learned today" className="mt" hint="End with what you learned or how you felt about the day.">
         <RichNarrative value={refl} onChange={setRefl} disabled={locked} label="Closing reflection" />
       </Field>
       <details className="mt"><summary>Read the complete story · {dailyStory(text, refl).length} paragraphs</summary><div className="prosebox mt" dangerouslySetInnerHTML={{ __html: richHtml(dailyStory(text, refl).join('\n\n')) }} /></details>

@@ -1,40 +1,32 @@
-/** Local writing rules. Explanations describe an activity's purpose, never an invented event. */
+/** Local writing rules for ordering and connecting recorded activities. */
 import { decapitalize, ensurePeriod, stripTrailingPeriod, uniqueCaseInsensitive, wordCount } from './text';
 import { properNounSet } from './lexicon';
 
-const TOPICS: Array<{ key: string; match: RegExp; purpose: string[] }> = [
-  { key: 'orientation', match: /\borientation\b/i, purpose: [
-    'The orientation was an introduction to my training and the work ahead.',
-    'This was the introductory part of my training, before moving into the assigned work.',
-  ] },
-  { key: 'planning', match: /\b(plan(?:ning)?|draft)\b.*\b(system|project|improvement|development)\b|\b(system|project|development)\b.*\b(plan|planning|draft)\b|\binitial plan\b/i, purpose: [
-    'A plan gives the work a direction before development begins. It helps put the proposed activities in order and provides a basis for deciding what needs attention.',
-    'Planning provides a way to organize a project before moving into development. It gives the proposed work a starting point while leaving room for later changes.',
-  ] },
-  { key: 'responsibilities', match: /\b(establish\w*|defin\w*|clarif\w*|discuss\w*)\b.*\b(roles?|objectives?|goals?|milestones?)\b/i, purpose: [
-    'The roles concerned the responsibilities within the work, while the objectives and goals described what the project was meant to achieve. Milestones provide points for tracking progress along the way.',
-    'Setting out roles and goals gives the planning work a more specific focus. Roles relate to responsibilities, while goals describe the direction of the work.',
-  ] },
-  { key: 'assignment', match: /\bassign(?:ing|ed)?\b.*\b(project|tasks?|work)\b/i, purpose: [
-    'The assignment concerned the work to be taken on. A project assignment gives a specific focus to the tasks that need attention.',
-    'This part of the work concerned the project assignment. Establishing an assignment helps connect a project with the work that needs to be carried out.',
-  ] },
-  { key: 'discussion', match: /\b(discuss\w*|talk\w*)\b.*\b(projects?|tasks?|expectations|deliverables)\b/i, purpose: [
-    'The discussion concerned the work expected during my training. Going over an assignment provides context for the tasks ahead and the expectations that come with them.',
-    'This part of the day focused on the work and its expectations. The discussion was a step toward preparing for the assignments ahead.',
-  ] },
-  { key: 'testing', match: /\b(test(?:ed|ing)?|checked)\b.*\b(form|input|validation|login|feature|page|application)\b/i, purpose: [
-    'Checking how a feature behaves is part of comparing it with what it is meant to do. This gives testing a practical place in reviewing an application.',
-    'These checks relate to how the feature behaves when it is used. Testing provides a way to examine that behavior while reviewing the application.',
-  ] },
-  { key: 'debugging', match: /\b(debugg\w*|fix(?:ed|ing)?|resolv\w*)\b.*\b(bug|error|issue|problem)\b/i, purpose: [
-    'Work on an issue focuses on the affected part of the system. A correction to that part still needs to be considered separately from the rest of the project.',
-    'This work concerned a specific issue in the system. Addressing that issue was separate from completing the whole project.',
-  ] },
-];
+const TOPICS: Record<string, RegExp> = {
+  orientation: /\borientation\b/i,
+  responsibilities: /\b(establish\w*|defin\w*|clarif\w*|work(?:ing|ed)? out)\b.*\b(roles?|objectives?|goals?|milestones?)\b/i,
+  assignment: /\bassign(?:ing|ed)?\b.*\b(project|tasks?|work)\b/i,
+  planning: /\b(?:plan(?:ning)?|draft)\b/i,
+  discussion: /\b(?:discuss\w*|talk\w*)\b/i,
+  testing: /\b(?:test\w*|checked)\b/i,
+  troubleshooting: /\b(?:bug|error|issue|problem|fix(?:ed|ing)?)\b/i,
+};
 
 function topic(sentence: string): string {
-  return TOPICS.find((t) => t.match.test(sentence))?.key ?? '';
+  return Object.entries(TOPICS).find(([, pattern]) => pattern.test(sentence))?.[0] ?? '';
+}
+
+/** A closing reaction already recorded by the student can sit with their learning. */
+export function isPersonalReaction(sentence: string): boolean {
+  return /^I (?:also )?(?:felt|was (?:glad|proud|relieved|happy|nervous|frustrated|disappointed|excited|surprised)\b)\b/i.test(sentence);
+}
+
+/** Preserve the ongoing group action while giving the student a natural opening. */
+function polishActivity(sentence: string): string {
+  return sentence
+    .replace(/^(?:I took part in|We were) creating (an? .+? plan\b|an? plan\b)/i, 'I worked with the group on $1')
+    .replace(/^We were establishing (our )?roles\b/i, (_, owner) => 'We were working out ' + (owner ?? '') + 'roles')
+    .replace(/^We were assigning the project\.$/i, 'Our work also included assigning the project.');
 }
 
 /** Split shared-subject ongoing actions, preserving group work and unfinished status.
@@ -51,45 +43,29 @@ export function splitActivityClauses(sentence: string): string[] {
     : `${group ? 'We were' : 'I was'} ${clause}`));
 }
 
-/** Group source-specific topics, preserve order, and cap the body at three paragraphs. */
-export function developParagraphs(sentences: string[], seed = 0): string[] {
-  const unique = uniqueCaseInsensitive(sentences).filter(Boolean);
+/** Group related facts, giving longer descriptions room to read as a story. */
+export function developParagraphs(sentences: string[]): string[] {
   const groups: string[][] = [];
+  const unique = uniqueCaseInsensitive(sentences);
   for (const sentence of unique) {
     const last = groups.at(-1);
     const key = topic(sentence);
-    const previous = last ? topic(last[0]) : '';
-    const newTopic = key && previous && key !== previous;
-    if (!last || (groups.length < 3 && (newTopic || (last.length >= 2 && key !== previous)))) groups.push([sentence]);
-    else last.push(sentence);
-  }
-  // Separate distinct short notes instead of one long list-like paragraph.
-  if (groups.length === 1 && unique.length >= 3) {
-    groups.splice(0, 1, ...Array.from({ length: Math.min(3, unique.length) }, () => [] as string[]));
-    unique.forEach((s, i) => groups[Math.min(groups.length - 1, Math.floor(i * groups.length / unique.length))].push(s));
-  }
-  const explained = new Set<string>();
-  return groups.map((sentences, index) => {
-    const connected: string[] = [];
-    for (const sentence of sentences) {
-      const previous = connected.at(-1);
-      if (previous && /^I\b/.test(previous) && /^I\b/.test(sentence) && wordCount(previous) + wordCount(sentence) < 35 && !/\band I\b/.test(previous)) {
-        connected[connected.length - 1] = `${stripTrailingPeriod(previous)}, and ${sentence}`;
-      } else connected.push(sentence);
+    const previous = last ? last.map(topic).find(Boolean) : '';
+    const samePlanningThread = previous === 'responsibilities' && key === 'assignment';
+    const length = last ? wordCount(last.join(' ')) : 0;
+    const topicChanged = key && previous && key !== previous && !samePlanningThread;
+    if (!last || (groups.length < 3 && (topicChanged || (length >= 55 && !isPersonalReaction(sentence))))) {
+      groups.push([sentence]);
+    } else {
+      last.push(sentence);
     }
-    let paragraph = connected.join(' ');
-    const rule = TOPICS.find((t) => sentences.some((s) => t.match.test(s)));
-    // Never expand a negated, hypothetical, question, or unfinished fragment into an assertion.
-    const safe = sentences.some((s) => rule?.match.test(s) && /^(I\b|We\b|Today, (?:I|we)\b)/i.test(s) && !/\b(not|never|no|might|may|would|will|cancelled|canceled)\b|\?/i.test(s));
-    if (rule && safe && !explained.has(rule.key) && wordCount(paragraph) < 95) {
-      // Definitions of specific planning terms need those terms in the source.
-      const options = rule.key === 'responsibilities'
-        ? rule.purpose.filter((p) => ['roles', 'objectives', 'goals', 'milestones'].every((term) => !new RegExp(`\\b${term}\\b`, 'i').test(p) || new RegExp(`\\b${term}\\b`, 'i').test(paragraph)))
-        : rule.purpose;
-      if (options.length) paragraph += ' ' + options[(Math.abs(seed) + index) % options.length];
-      explained.add(rule.key);
+  }
+  return groups.map((paragraph, index) => {
+    const lines = paragraph.map(polishActivity);
+    if (index > 0 && groups[index - 1].some((s) => topic(s) === 'planning') && /^We were working out\b/.test(lines[0])) {
+      lines[0] = lines[0].replace(/^We/, 'As part of that plan, we').replace(/ for this OJT\.$/i, '.');
     }
-    return paragraph;
+    return lines.join(' ');
   });
 }
 
@@ -97,7 +73,8 @@ export function developParagraphs(sentences: string[], seed = 0): string[] {
 export function learningSentence(text: string): string {
   const t = stripTrailingPeriod(text.trim().replace(/^[-*•]\s*/, '').replace(/^(?:learnings?|reflection)\s*:\s*/i, ''))
     .replace(/\bis\s+(very\s+)?important step\b/gi, 'is a $1important step')
-    .replace(/\bstep for creating\b/gi, 'step in creating');
+    .replace(/\bstep for creating\b/gi, 'step in creating')
+    .replace(/^(?:(I (?:learned|learnt|realized|realised) that)\s+)?that\s+/i, (_, opener) => opener ? `${opener} ` : '');
   if (!t) return '';
   if (/^(I|We|My|Our)\b/i.test(t)) return ensurePeriod(t.replace(/^i\b/, 'I'));
   if (/^(learned|learnt|realized|realised|understood|discovered)\b/i.test(t)) return ensurePeriod(`I ${decapitalize(t)}`);

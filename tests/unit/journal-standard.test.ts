@@ -6,22 +6,23 @@ import { splitActivityClauses } from '@/services/narrative/ruleWriting';
 
 const planningNote = 'We were creating a project plan for the whole 500 hours of OJT and establishing our roles, objectives, goals, and milestones for this OJT and assigning the project.';
 
-it('develops the actual compound group-planning note into three distinct body paragraphs', () => {
-  const extraction = extractOffline(planningNote);
-  const result = composeDailyNarrative({ note: planningNote, facts: extraction.activities.map((a) => ({ ...a, tools: a.tools.join(', ') })), detail: 'detailed', learnings: 'I learned that planning is very important step for creating a system.' });
-  expect(result.narrative.split('\n\n')).toHaveLength(3);
-  expect(result.narrative).toContain('I took part in creating a project plan for the full 500 hours of OJT.');
-  expect(result.narrative).toContain('We were establishing our roles, objectives, goals, and milestones');
-  expect(result.narrative).toContain('We were assigning the project.');
-  expect(result.narrative.length).toBeGreaterThan(planningNote.length * 2);
-  expect(result.reflection).toBe('I learned that planning is a very important step in creating a system.');
+it('turns group-planning notes into related paragraphs and closes with the recorded reaction and learning', () => {
+  const note = `${planningNote} I felt accomplished today.`;
+  const extraction = extractOffline(note);
+  const result = composeDailyNarrative({ note, facts: extraction.activities.map((a) => ({ ...a, tools: a.tools.join(', ') })), detail: 'detailed', learnings: 'I learned that that planning is very important step for creating a system.' });
+  expect(result.narrative.split('\n\n')).toHaveLength(2);
+  expect(result.narrative).toContain('I worked with the group on a project plan for the full 500 hours of OJT.');
+  expect(result.narrative).toContain('As part of that plan, we were working out our roles, objectives, goals, and milestones');
+  expect(result.narrative).toContain('Our work also included assigning the project.');
+  expect(result.narrative).not.toMatch(/I felt|A plan gives|Roles relate|assignment identifies/i);
+  expect(result.reflection).toBe('I felt accomplished today. I also learned that planning is a very important step in creating a system.');
   expect(extraction.activities[0].status).toBe('ongoing');
   expect(result.narrative).not.toMatch(/completed|finished|approved|Sir David|Gantt|I assigned|I established/);
 });
 
 it('recognizes project-before-plan wording and group work without requiring an exact opening', () => {
   const result = composeDailyNarrative({ note: 'We were creating a project plan for our OJT.', facts: [], detail: 'detailed' });
-  expect(result.narrative).toMatch(/A plan gives|Planning provides/);
+  expect(result.narrative).toBe('I worked with the group on a project plan for our OJT.');
 });
 
 it('keeps negative compound notes and object lists intact', () => {

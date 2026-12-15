@@ -53,18 +53,20 @@ test('sparse notes stay honest without invented learning or supervisor comments'
   await expect(page.getByRole('textbox', { name: 'Closing reflection', exact: true })).toBeEmpty();
 });
 
-test('the compound planning note produces three activity paragraphs and a grammatical closing reflection', async ({ page }) => {
+test('the compound planning note reads as a connected account with the reaction in the reflection', async ({ page }) => {
   await page.addInitScript(() => { delete (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker; });
   await demo(page);
   await page.goto('/#/journal/daily?date=2026-12-21');
   await page.getByPlaceholder(/Write naturally/).fill('We were creating a project plan for the whole 500 hours of OJT and establishing our roles, objectives, goals, and milestones for this OJT and assigning the project.');
-  await page.getByLabel('Learnings and discoveries (optional)', { exact: true }).fill('I learned that planning is very important step for creating a system.');
+  await page.getByLabel('Additional context, challenges or next steps (optional)', { exact: true }).fill('I felt accomplished today.');
+  await page.getByLabel('Learnings and discoveries (optional)', { exact: true }).fill('I learned that that planning is very important step for creating a system.');
   await page.getByRole('button', { name: 'Generate narrative', exact: true }).click();
   const narrative = page.getByRole('textbox', { name: 'Journal narrative', exact: true });
-  await expect(narrative).toContainText('I took part in creating a project plan for the full 500 hours');
-  await expect(narrative).toContainText('We were establishing our roles');
-  await expect(narrative).toContainText('We were assigning the project.');
-  await expect(page.getByRole('textbox', { name: 'Closing reflection', exact: true })).toHaveText('I learned that planning is a very important step in creating a system.');
+  await expect(narrative).toContainText('I worked with the group on a project plan for the full 500 hours');
+  await expect(narrative).toContainText('As part of that plan, we were working out our roles');
+  await expect(narrative).toContainText('Our work also included assigning the project.');
+  await expect(narrative).not.toContainText('I felt accomplished');
+  await expect(page.getByRole('textbox', { name: 'Closing reflection', exact: true })).toHaveText('I felt accomplished today. I also learned that planning is a very important step in creating a system.');
   await page.getByText(/Read the complete story/).click();
-  await expect(page.locator('.prosebox p')).toHaveCount(4);
+  await expect(page.locator('.prosebox p')).toHaveCount(3);
 });
