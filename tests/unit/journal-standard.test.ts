@@ -6,6 +6,20 @@ import { splitActivityClauses } from '@/services/narrative/ruleWriting';
 
 const planningNote = 'We were creating a project plan for the whole 500 hours of OJT and establishing our roles, objectives, goals, and milestones for this OJT and assigning the project.';
 
+it('develops the meeting agenda from the screenshot into three body paragraphs and a closing reflection', () => {
+  const note = 'We had a meeting without Sir David, with my 2 OJT colleagues. We planned the OJT schedules, the new features, the improved features, the sprint development process, and the sprint Gantt chart. I feel so collaborated today with my colleagues.';
+  const extraction = extractOffline(note);
+  const { narrative, reflection } = composeDailyNarrative({ note, facts: extraction.activities.map((a) => ({ ...a, tools: a.tools.join(', ') })), detail: 'detailed' });
+  const paragraphs = narrative.split('\n\n');
+  expect(paragraphs).toHaveLength(3);
+  expect(paragraphs[0]).toMatch(/two of my OJT colleagues without Sir David present.*OJT schedule/);
+  expect(paragraphs[1]).toContain('new features and changes to the ones already in place');
+  expect(paragraphs[2]).toMatch(/sprints.*Gantt chart/);
+  expect(reflection).toBe('I felt that I worked well with my colleagues today.');
+  expect(`${narrative} ${reflection}`.split(/\s+/).length).toBeGreaterThanOrEqual(130);
+  expect(narrative).not.toMatch(/approved|completed|implemented|finished/);
+});
+
 it('turns group-planning notes into related paragraphs and closes with the recorded reaction and learning', () => {
   const note = `${planningNote} I felt accomplished today.`;
   const extraction = extractOffline(note);

@@ -18,7 +18,7 @@ function topic(sentence: string): string {
 
 /** A closing reaction already recorded by the student can sit with their learning. */
 export function isPersonalReaction(sentence: string): boolean {
-  return /^I (?:also )?(?:felt|was (?:glad|proud|relieved|happy|nervous|frustrated|disappointed|excited|surprised)\b)\b/i.test(sentence);
+  return /^I (?:also )?(?:feel|felt|was (?:glad|proud|relieved|happy|nervous|frustrated|disappointed|excited|surprised)\b)\b/i.test(sentence);
 }
 
 /** Preserve the ongoing group action while giving the student a natural opening. */
@@ -54,6 +54,41 @@ function planningStory(sentences: string[]): string[] | undefined {
   ];
 }
 
+const MEETING_AGENDA = {
+  schedule: /^(?:OJT |training )?schedules?$/i,
+  newFeatures: /^new features?$/i,
+  improvements: /^(?:improved features?|(?:feature )?improvements|improvements? to existing features)$/i,
+  sprints: /^sprint (?:development )?(?:process|workflow)$/i,
+  chart: /^(?:sprint )?Gantt chart$/i,
+};
+
+/** Turn a recorded agenda into a meeting account, retaining any extra notes. */
+function meetingStory(sentences: string[]): string[] | undefined {
+  const [meeting = '', agenda = '', ...context] = sentences;
+  if (!/^(?:I|We) (?:had|attended|joined|held|took part in) (?:a|the) meeting\b[^?]*\.$/i.test(meeting)) return;
+  const list = /^We (?:planned|were planning) (.+)\.$/i.exec(agenda);
+  if (!list) return;
+
+  const items = list[1].split(/\s*,\s*|\s+and\s+/i).map((item) => item.replace(/^(?:and\s+)?(?:the\s+)?/i, ''));
+  const topics = items.map((item) => Object.entries(MEETING_AGENDA).find(([, pattern]) => pattern.test(item))?.[0]);
+  if (topics.includes(undefined) || new Set(topics).size < 3) return;
+
+  const opening = meeting.replace(/^We had a meeting without ([^,]+), with (?:my )?(\d+|two|three|four|five) (OJT colleagues|colleagues|teammates)\.$/i,
+    (_, absent, count, peers) => `I met with ${count === '2' ? 'two' : count} of my ${peers} without ${absent} present.`);
+  const features = topics.includes('newFeatures') && topics.includes('improvements')
+    ? 'We were planning both new features and changes to the ones already in place. That gave us two kinds of work to account for as we put the plan together.'
+    : topics.includes('newFeatures') ? 'We also planned the new features, so the plan covered what we wanted to add.'
+    : topics.includes('improvements') ? 'We also went over the improvements we wanted to make to the existing features.' : '';
+  const schedule = topics.includes('schedule') ? 'We worked on the OJT schedule to give the work a place within our training time.' : '';
+  const sprints = topics.includes('sprints') ? 'We also worked through how development would be organized into sprints. This part of the plan was about how we would carry out the work in stages.' : '';
+  const chart = topics.includes('chart') ? 'The Gantt chart was part of that planning. It gave us a way to lay out the work against the timeline and see where each part would fit.' : '';
+  return [
+    [opening, 'The meeting was a chance for me to work through the plan with the people I was training with.', schedule].filter(Boolean).join(' '),
+    features,
+    [sprints, chart, ...context].filter(Boolean).join(' '),
+  ].filter(Boolean);
+}
+
 /** Split shared-subject ongoing actions, preserving group work and unfinished status.
  * Object lists (roles, goals and milestones) are not action boundaries.
  */
@@ -72,7 +107,7 @@ export function splitActivityClauses(sentence: string): string[] {
 export function developParagraphs(sentences: string[]): string[] {
   const groups: string[][] = [];
   const unique = uniqueCaseInsensitive(sentences);
-  const planned = planningStory(unique);
+  const planned = meetingStory(unique) ?? planningStory(unique);
   if (planned) return planned;
   for (const sentence of unique) {
     const last = groups.at(-1);
@@ -99,6 +134,7 @@ export function developParagraphs(sentences: string[]): string[] {
 /** Learning fragments become reflection prose; complete statements retain their meaning. */
 export function learningSentence(text: string): string {
   const t = stripTrailingPeriod(text.trim().replace(/^[-*•]\s*/, '').replace(/^(?:learnings?|reflection)\s*:\s*/i, ''))
+    .replace(/^I (?:feel|felt) (?:so |very )?collaborated today with my (colleagues|teammates)$/i, 'I felt that I worked well with my $1 today')
     .replace(/\bis\s+(very\s+)?important step\b/gi, 'is a $1important step')
     .replace(/\bstep for creating\b/gi, 'step in creating')
     .replace(/^(?:(I (?:learned|learnt|realized|realised) that)\s+)?that\s+/i, (_, opener) => opener ? `${opener} ` : '');
