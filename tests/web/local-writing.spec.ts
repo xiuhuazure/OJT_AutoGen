@@ -21,8 +21,11 @@ test('regenerating presentation prep expands interleaved shorthand into three sa
   await expect(narrative).toContainText('I worked on polishing and finalizing the prototype.');
   await expect(narrative).toContainText('I worked on polishing and finalizing the Google Slides deck.');
   await expect(narrative).toContainText('I also worked on finalizing the script');
+  await expect(page.getByRole('button', { name: 'Regenerate narrative', exact: true })).toBeEnabled();
   await page.reload();
-  await page.getByText(/Read the complete story/).click();
+  const story = page.getByText(/Read the complete story/);
+  await expect(story).toBeVisible();
+  await story.click();
   await expect(page.locator('.prosebox p')).toHaveCount(3);
 });
 

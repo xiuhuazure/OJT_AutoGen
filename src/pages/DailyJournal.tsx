@@ -50,7 +50,12 @@ function DayEditor({ date, today, prepare }: { date: ISODate; today: ISODate; pr
 
   const organize = async (useAI = true) => {
     setBusy(true);
-    const r = await act(() => s.daily.process(date, { useAI }), 'Journal narrative drafted. Review and edit it before confirming.');
+    const r = await act(async () => {
+      const draft = await s.daily.process(date, { useAI });
+      const saved = await s.db.flush();
+      if (!saved.lastWriteOk) throw new Error(saved.lastError || 'Could not save the generated narrative.');
+      return draft;
+    }, 'Journal narrative drafted. Review and edit it before confirming.');
     if (r) setAiNote('Drafted on your device using writing rules, without AI. Review the wording and make any changes before confirming.');
     setBusy(false);
   };
