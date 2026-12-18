@@ -10,13 +10,55 @@ const TOPICS: Record<string, RegExp> = {
   discussion: /\b(?:discuss\w*|talk\w*)\b/i,
   layout: /\b(?:mock-?ups?|wireframes?)\b/i,
   prototype: /\bprototypes?\b/i,
+  slides: /\b(?:Google (?:Deck )?Slides|slide decks?|presentation slides?)\b/i,
+  script: /\b(?:presentation script|script (?:on how|for how) to present)\b/i,
   presentation: /\b(?:PDFs?|presentation|present(?:ing|ed)?)\b/i,
   testing: /\b(?:test\w*|checked)\b/i,
   troubleshooting: /\b(?:bug|error|issue|problem|fix(?:ed|ing)?)\b/i,
 };
 
+const PROGRESS_ACTION = /^(?:and\s+)?(polishing|finali[sz]ing|refining|revising|updating|checking|reviewing|testing|preparing|editing|organizing|drafting|building|fixing|documenting|improving|practicing)\s+(.+)$/i;
+
+export function normalizeProgressNote(sentence: string): string {
+  const match = PROGRESS_ACTION.exec(sentence);
+  if (!match || /\?$/.test(sentence) || /\b(?:is|are|was|were|can|could|will|would|should|must|took|takes|helped|helps)\b/i.test(match[2])) return sentence;
+  const object = match[2].replace(/\bGoogle Deck Slides\b/gi, 'Google Slides deck');
+  return `I worked on ${decapitalize(match[1])} ${object}`;
+}
+
 function topic(sentence: string): string {
   return Object.entries(TOPICS).find(([, pattern]) => pattern.test(sentence))?.[0] ?? '';
+}
+
+/** Combine unfinished work on the same item, without discarding details from longer notes. */
+function combineRepeatedWork(sentences: string[]): string[] {
+  const matches = sentences.map((sentence) => /^I worked on (polishing|refining|finali[sz]ing) ((?:the|my|our|a|an) [\w -]+)\.$/i.exec(sentence));
+  const consumed = new Set<number>();
+  return sentences.flatMap((sentence, index) => {
+    if (consumed.has(index)) return [];
+    const match = matches[index];
+    if (!match || /^final/i.test(match[1])) return [sentence];
+    const partner = matches.findIndex((other, i) => i > index && !consumed.has(i) && other && /^final/i.test(other[1]) && other[2].toLowerCase() === match[2].toLowerCase());
+    if (partner < 0) return [sentence];
+    consumed.add(partner);
+    return [`I worked on ${match[1]} and finalizing ${match[2]}.`];
+  });
+}
+
+/** Connect related presentation materials through their role in the recorded work. */
+function presentationContext(key: string, lines: string[], topics: Set<string>): string[] {
+  const [first = ''] = lines;
+  if (!topics.has('slides') || !topics.has('script')) return lines;
+  if (key === 'prototype' && /^I worked on (?:polishing|refining) and finalizing (?:the|my|our) prototype\.$/i.test(first)) {
+    return [first, 'The prototype was the work I would show. Polishing it was part of preparing something I could present alongside the slides and script.', ...lines.slice(1)];
+  }
+  if (key === 'slides' && /^I worked on (?:polishing|refining) /i.test(first)) {
+    return [first, 'While the prototype showed the work itself, the slides would help me walk through it during the presentation.', ...lines.slice(1)];
+  }
+  if (key === 'script' && /^I worked on finali[sz]ing (?:the|my|our) script on how to present it\.$/i.test(first)) {
+    return ['I also worked on finalizing the script I would use to present the work. While the slides covered what I would show, the script was where I worked out how I would explain it.', ...lines.slice(1)];
+  }
+  return lines;
 }
 
 /** A closing reaction already recorded by the student can sit with their learning. */
@@ -139,9 +181,10 @@ export function splitActivityClauses(sentence: string): string[] {
 /** Group related facts, giving longer descriptions room to read as a story. */
 export function developParagraphs(sentences: string[]): string[] {
   const groups: string[][] = [];
-  const unique = uniqueCaseInsensitive(sentences);
+  const unique = combineRepeatedWork(uniqueCaseInsensitive(sentences.map(normalizeProgressNote)));
   const planned = meetingStory(unique) ?? planningStory(unique);
   if (planned) return planned;
+  const topics = new Set(unique.map(topic));
   for (const sentence of unique) {
     const last = groups.at(-1);
     const key = topic(sentence);
@@ -158,7 +201,7 @@ export function developParagraphs(sentences: string[]): string[] {
   return groups.map((paragraph, index) => {
     const key = paragraph.map(topic).find(Boolean) ?? '';
     const hadLayout = groups.slice(0, index).some((group) => group.some((sentence) => topic(sentence) === 'layout'));
-    const lines = developDesignParagraph(paragraph.map(polishActivity), key, hadLayout);
+    const lines = presentationContext(key, developDesignParagraph(paragraph.map(polishActivity), key, hadLayout), topics);
     if (key === 'presentation') return lines.map(polishPresentation).join(' ');
     if (index > 0 && groups[index - 1].some((s) => topic(s) === 'planning') && /^We were working out\b/.test(lines[0])) {
       lines[0] = lines[0].replace(/^We/, 'As part of that plan, we').replace(/ for this OJT\.$/i, '.');

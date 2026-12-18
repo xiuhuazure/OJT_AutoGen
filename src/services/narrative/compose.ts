@@ -10,7 +10,7 @@
  * paragraphs and closes with the student's own reflection.
  */
 import { properNounSet } from './lexicon';
-import { developParagraphs, isPersonalReaction, learningSentence, splitActivityClauses } from './ruleWriting';
+import { developParagraphs, isPersonalReaction, learningSentence, normalizeProgressNote, splitActivityClauses } from './ruleWriting';
 import {
   capitalize, contentWords, decapitalize, ensurePeriod, joinList, overlapRatio, splitLines, splitParagraphs, splitSentences,
   stripTrailingPeriod, toFirstPersonClause, uniqueCaseInsensitive, wordCount,
@@ -88,7 +88,7 @@ export function normalizeSentence(s: string, pn = properNounSet()): string {
   t = t.replace(/\bi\b/g, 'I').replace(/\bim\b/gi, "I'm");
   t = t.replace(/^today\s+(?=I\b)/i, 'Today, ');
   t = t.replace(/\bthe whole (\d+ hours)\b/gi, 'the full $1');
-  t = toFirstPersonClause(t, pn);
+  t = toFirstPersonClause(normalizeProgressNote(t), pn);
   t = capitalize(t.trim());
   return ensurePeriod(t);
 }

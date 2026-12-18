@@ -8,6 +8,24 @@ async function demo(page: import('@playwright/test').Page) {
   await expect(page.getByRole('heading', { name: 'Your day, documented.' })).toBeVisible();
 }
 
+test('regenerating presentation prep expands interleaved shorthand into three saved paragraphs', async ({ page }) => {
+  await page.addInitScript(() => { delete (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker; });
+  await demo(page);
+  await page.goto('/#/journal/daily?date=2026-12-21');
+  const notes = page.getByPlaceholder(/Write naturally/);
+  await notes.fill('Polishing the prototype.');
+  await page.getByRole('button', { name: 'Generate narrative', exact: true }).click();
+  await notes.fill('Polishing the prototype. Polishing the Google Deck Slides. Finalizing the Google Deck Slides. Finalizing the prototype. And finalizing the script on how to present it.');
+  await page.getByRole('button', { name: 'Regenerate narrative', exact: true }).click();
+  const narrative = page.getByRole('textbox', { name: 'Journal narrative', exact: true });
+  await expect(narrative).toContainText('I worked on polishing and finalizing the prototype.');
+  await expect(narrative).toContainText('I worked on polishing and finalizing the Google Slides deck.');
+  await expect(narrative).toContainText('I also worked on finalizing the script');
+  await page.reload();
+  await page.getByText(/Read the complete story/).click();
+  await expect(page.locator('.prosebox p')).toHaveCount(3);
+});
+
 
 test('local writer develops first-person paragraphs, keeps reflections and supports editing without AI requests', async ({ page }) => {
   await page.addInitScript(() => { delete (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker; });

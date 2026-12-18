@@ -6,6 +6,27 @@ import { splitActivityClauses } from '@/services/narrative/ruleWriting';
 
 const planningNote = 'We were creating a project plan for the whole 500 hours of OJT and establishing our roles, objectives, goals, and milestones for this OJT and assigning the project.';
 
+it('turns recurring presentation prep fragments into first-person paragraphs with the notes retained once', () => {
+  const note = 'Polishing the prototype. Polishing the Google Deck Slides. Finalizing the Google Deck Slides. Finalizing the prototype. And finalizing the script on how to present it.';
+  const extraction = extractOffline(note);
+  const { narrative, reflection } = composeDailyNarrative({ note, facts: extraction.activities.map((a) => ({ ...a, tools: a.tools.join(', ') })), detail: 'detailed' });
+  const paragraphs = narrative.split('\n\n');
+  expect(paragraphs).toHaveLength(3);
+  expect(paragraphs[0]).toMatch(/^I worked on polishing and finalizing the prototype/);
+  expect(paragraphs[1]).toMatch(/^I worked on polishing and finalizing the Google Slides deck/);
+  expect(paragraphs[2]).toMatch(/^I also worked on finalizing the script/);
+  expect(narrative.split(/\s+/).length).toBeGreaterThanOrEqual(90);
+  expect(narrative).not.toMatch(/I finalized|I presented|Sir David|approved|Gantt/);
+  expect(reflection).toBe('');
+});
+
+it('handles unrelated shorthand and keeps distinct details about the same item', () => {
+  const { narrative } = composeDailyNarrative({ note: 'Checking the forms. Fixing a broken link. Reviewing the inventory. Reviewing the inventory with the team.', facts: [], detail: 'detailed' });
+  expect(narrative).toContain('I worked on checking the forms.');
+  expect(narrative).toContain('I worked on fixing a broken link.');
+  expect(narrative).toContain('I worked on reviewing the inventory with the team.');
+});
+
 it('develops the December 17 design and presentation note into a four-paragraph story with the reflection', () => {
   const note = "We are creating a mockup and wireframe. We are creating a prototype to visualize the proposed features and functions. Creating also the PDF files that we will give to Sir David. And the PDF to present on Monday. I'm tired today because we accomplish a lot today.";
   const extraction = extractOffline(note);
