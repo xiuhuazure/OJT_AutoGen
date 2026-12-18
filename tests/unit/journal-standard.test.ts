@@ -6,6 +6,20 @@ import { splitActivityClauses } from '@/services/narrative/ruleWriting';
 
 const planningNote = 'We were creating a project plan for the whole 500 hours of OJT and establishing our roles, objectives, goals, and milestones for this OJT and assigning the project.';
 
+it('develops the December 17 design and presentation note into a four-paragraph story with the reflection', () => {
+  const note = "We are creating a mockup and wireframe. We are creating a prototype to visualize the proposed features and functions. Creating also the PDF files that we will give to Sir David. And the PDF to present on Monday. I'm tired today because we accomplish a lot today.";
+  const extraction = extractOffline(note);
+  const { narrative, reflection } = composeDailyNarrative({ note, facts: extraction.activities.map((a) => ({ ...a, tools: a.tools.join(', ') })), detail: 'detailed', learnings: 'I learn how to integrate each process in a POS system.' });
+  const paragraphs = narrative.split('\n\n');
+  expect(paragraphs).toHaveLength(3);
+  expect(paragraphs[0]).toContain('I worked with the group on a mockup and a wireframe.');
+  expect(paragraphs[1]).toMatch(/prototype.*proposed features and functions/);
+  expect(paragraphs[2]).toMatch(/PDF files to give to Sir David.*presentation on Monday/);
+  expect(narrative).not.toMatch(/submitted|approved|completed|I felt tired/);
+  expect(reflection).toMatch(/I felt tired.*I learned how to integrate each process in a POS system/);
+  expect(`${narrative} ${reflection}`.split(/\s+/).length).toBeGreaterThanOrEqual(140);
+});
+
 it('develops the meeting agenda from the screenshot into three body paragraphs and a closing reflection', () => {
   const note = 'We had a meeting without Sir David, with my 2 OJT colleagues. We planned the OJT schedules, the new features, the improved features, the sprint development process, and the sprint Gantt chart. I feel so collaborated today with my colleagues.';
   const extraction = extractOffline(note);

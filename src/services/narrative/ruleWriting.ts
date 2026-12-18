@@ -8,6 +8,9 @@ const TOPICS: Record<string, RegExp> = {
   assignment: /\bassign(?:ing|ed)?\b.*\b(project|tasks?|work)\b/i,
   planning: /\b(?:plan(?:ning)?|draft)\b/i,
   discussion: /\b(?:discuss\w*|talk\w*)\b/i,
+  layout: /\b(?:mock-?ups?|wireframes?)\b/i,
+  prototype: /\bprototypes?\b/i,
+  presentation: /\b(?:PDFs?|presentation|present(?:ing|ed)?)\b/i,
   testing: /\b(?:test\w*|checked)\b/i,
   troubleshooting: /\b(?:bug|error|issue|problem|fix(?:ed|ing)?)\b/i,
 };
@@ -18,7 +21,7 @@ function topic(sentence: string): string {
 
 /** A closing reaction already recorded by the student can sit with their learning. */
 export function isPersonalReaction(sentence: string): boolean {
-  return /^I (?:also )?(?:feel|felt|was (?:glad|proud|relieved|happy|nervous|frustrated|disappointed|excited|surprised)\b)\b/i.test(sentence);
+  return /^(?:I (?:also )?(?:feel|felt)\b|I(?: was| am|['’]m)\s+(?:tired|glad|proud|relieved|happy|nervous|frustrated|disappointed|excited|surprised)\b)/i.test(sentence);
 }
 
 /** Preserve the ongoing group action while giving the student a natural opening. */
@@ -27,6 +30,36 @@ function polishActivity(sentence: string): string {
     .replace(/^(?:I took part in|We were) creating (an? .+? plan\b|an? plan\b)/i, 'I worked with the group on $1')
     .replace(/^We were establishing (our )?roles\b/i, (_, owner) => 'We were working out ' + (owner ?? '') + 'roles')
     .replace(/^We were assigning the project\.$/i, 'Our work also included assigning the project.');
+}
+
+/** Develop the purpose of recorded design work without claiming it was finished. */
+function developDesignParagraph(lines: string[], key: string, hasLayout: boolean): string[] {
+  return lines.flatMap((sentence) => {
+    if (key === 'layout' && /^(I|We) (?:am|are|was|were) (?:creating|making|drafting|working on) (?:a |the )(?:mock-?up and (?:a )?wireframe|wireframe and (?:a )?mock-?up)\.$/i.test(sentence)) {
+      const group = /^we\b/i.test(sentence);
+      return [
+        group ? 'I worked with the group on a mockup and a wireframe.' : 'I worked on a mockup and a wireframe.',
+        'The wireframe gave the layout a basic structure, while the mockup showed how the proposed design could look. This gave the design a more concrete form while the work was still in progress.',
+      ];
+    }
+    if (key === 'prototype' && /^(I|We) (?:am|are|was|were) (?:creating|making|building|working on) (?:a |the )prototype to (?:visualize|visualise|show) the proposed features and functions\.$/i.test(sentence)) {
+      const subject = /^we\b/i.test(sentence) ? 'we' : 'I';
+      const opening = hasLayout ? 'Alongside the layout work, ' : '';
+      const actor = opening ? subject : subject === 'we' ? 'We' : 'I';
+      return [`${opening}${actor} worked on a prototype to show the proposed features and functions. The prototype helped give a clearer picture of how those ideas could work in the system and how the planned functions could fit into the design.`];
+    }
+    return [sentence];
+  });
+}
+
+function polishPresentation(sentence: string): string {
+  const handoff = /^(?:(I|We) (?:am|are|was|were) )?(?:creating|preparing|making)(?: also)? the (PDFs?|PDF files?) that (I|we) (?:will|would) give to (.+)\.$/i.exec(sentence);
+  if (handoff) {
+    const [, actor, files, giver, recipient] = handoff;
+    return `${(actor ?? giver).toLowerCase() === 'we' ? 'We' : 'I'} also worked on preparing the ${files} to give to ${recipient}.`;
+  }
+  const presentation = /^And the PDF to present on (Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\.$/i.exec(sentence);
+  return presentation ? `There was also a PDF to prepare for the presentation on ${presentation[1]}. Preparing that material was part of getting the work ready to present.` : sentence;
 }
 
 /** Develop a planning thread by connecting scope, responsibilities and milestones.
@@ -123,7 +156,10 @@ export function developParagraphs(sentences: string[]): string[] {
     }
   }
   return groups.map((paragraph, index) => {
-    const lines = paragraph.map(polishActivity);
+    const key = paragraph.map(topic).find(Boolean) ?? '';
+    const hadLayout = groups.slice(0, index).some((group) => group.some((sentence) => topic(sentence) === 'layout'));
+    const lines = developDesignParagraph(paragraph.map(polishActivity), key, hadLayout);
+    if (key === 'presentation') return lines.map(polishPresentation).join(' ');
     if (index > 0 && groups[index - 1].some((s) => topic(s) === 'planning') && /^We were working out\b/.test(lines[0])) {
       lines[0] = lines[0].replace(/^We/, 'As part of that plan, we').replace(/ for this OJT\.$/i, '.');
     }
@@ -134,6 +170,8 @@ export function developParagraphs(sentences: string[]): string[] {
 /** Learning fragments become reflection prose; complete statements retain their meaning. */
 export function learningSentence(text: string): string {
   const t = stripTrailingPeriod(text.trim().replace(/^[-*•]\s*/, '').replace(/^(?:learnings?|reflection)\s*:\s*/i, ''))
+    .replace(/^I learn (?=how\b|that\b|about\b)/i, 'I learned ')
+    .replace(/^I['’]m tired today because (we|I) accomplish a lot today$/i, 'I felt tired by the end of the day because $1 had gotten a lot done')
     .replace(/^I (?:feel|felt) (?:so |very )?collaborated today with my (colleagues|teammates)$/i, 'I felt that I worked well with my $1 today')
     .replace(/\bis\s+(very\s+)?important step\b/gi, 'is a $1important step')
     .replace(/\bstep for creating\b/gi, 'step in creating')
