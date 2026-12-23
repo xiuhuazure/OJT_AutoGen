@@ -6,6 +6,23 @@ import { splitActivityClauses } from '@/services/narrative/ruleWriting';
 
 const planningNote = 'We were creating a project plan for the whole 500 hours of OJT and establishing our roles, objectives, goals, and milestones for this OJT and assigning the project.';
 
+it('develops project review shorthand without assigning unattributed advice to the student or supervisor', () => {
+  const note = 'Reporting of Sprint Plan, Goals and Milestones of Projects. Presenting of Prototype with the improvements. Discussing improvements of the system. Providing Real World Advises.';
+  const facts = extractOffline(note).activities.map((item) => ({ ...item, tools: item.tools.join(', ') }));
+  const { narrative, reflection } = composeDailyNarrative({
+    note, facts, detail: 'detailed',
+    learnings: 'I learned that in Real World is very different from school and you need to be a risk taker.',
+  });
+  const paragraphs = narrative.split('\n\n');
+  expect(paragraphs).toHaveLength(3);
+  expect(paragraphs[0]).toContain('I reported on the sprint plan, project goals, and milestones.');
+  expect(paragraphs[1]).toContain('I presented the prototype');
+  expect(paragraphs[2]).toContain('Practical advice was also shared.');
+  expect(narrative).not.toMatch(/I provided|Sir David|approved|reporting of|presenting of/i);
+  expect(reflection).toContain('different from working on school assignments');
+  expect(reflection).toContain('willing to take calculated risks');
+});
+
 it('turns recurring presentation prep fragments into first-person paragraphs with the notes retained once', () => {
   const note = 'Polishing the prototype. Polishing the Google Deck Slides. Finalizing the Google Deck Slides. Finalizing the prototype. And finalizing the script on how to present it.';
   const extraction = extractOffline(note);

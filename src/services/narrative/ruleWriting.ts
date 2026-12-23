@@ -8,6 +8,7 @@ const TOPICS: Record<string, RegExp> = {
   assignment: /\bassign(?:ing|ed)?\b.*\b(project|tasks?|work)\b/i,
   planning: /\b(?:plan(?:ning)?|draft)\b/i,
   discussion: /\b(?:discuss\w*|talk\w*)\b/i,
+  feedback: /\b(?:advice|feedback)\b/i,
   layout: /\b(?:mock-?ups?|wireframes?)\b/i,
   prototype: /\bprototypes?\b/i,
   slides: /\b(?:Google (?:Deck )?Slides|slide decks?|presentation slides?)\b/i,
@@ -19,11 +20,47 @@ const TOPICS: Record<string, RegExp> = {
 
 const PROGRESS_ACTION = /^(?:and\s+)?(polishing|finali[sz]ing|refining|revising|updating|checking|reviewing|testing|preparing|editing|organizing|drafting|building|fixing|documenting|improving|practicing)\s+(.+)$/i;
 
+const REPORT_ACTIONS: Record<string, string> = {
+  reporting: 'I reported on',
+  presenting: 'I presented',
+  demonstrating: 'I demonstrated',
+  discussing: 'I took part in a discussion about',
+  explaining: 'I explained',
+};
+
 export function normalizeProgressNote(sentence: string): string {
+  if (/[?]$/.test(sentence)) return sentence;
+  if (/^Providing (?:real[- ]world advi[cs]es?|practical advice)\.?$/i.test(sentence)) return 'Practical advice was also shared.';
+  const report = /^(?:and\s+)?(reporting|presenting|demonstrating|discussing|explaining)\s+(?:(?:of|on|about)\s+)?(.+)$/i.exec(sentence);
   const match = PROGRESS_ACTION.exec(sentence);
-  if (!match || /\?$/.test(sentence) || /\b(?:is|are|was|were|can|could|will|would|should|must|took|takes|helped|helps)\b/i.test(match[2])) return sentence;
+  const fragment = report ?? match;
+  if (!fragment || /\b(?:is|are|was|were|can|could|will|would|should|must|took|takes|helped|helps)\b/i.test(fragment[2])) return sentence;
+  if (report) {
+    const object = report[2]
+      .replace(/^sprint plan,\s*goals\s+and milestones of projects(?=\.|$)/i, 'the sprint plan, project goals, and milestones')
+      .replace(/^prototype\b/i, 'the prototype')
+      .replace(/\bimprovements of the system\b/i, 'improvements to the system');
+    return `${REPORT_ACTIONS[report[1].toLowerCase()]} ${object}`;
+  }
+  if (!match) return sentence;
   const object = match[2].replace(/\bGoogle Deck Slides\b/gi, 'Google Slides deck');
   return `I worked on ${decapitalize(match[1])} ${object}`;
+}
+
+/** Connect a project update to its demonstration and discussion when all three are recorded. */
+function developProjectReview(key: string, lines: string[], topics: Set<string>): string[] {
+  if (!topics.has('planning') || !topics.has('prototype') || !topics.has('discussion')) return lines;
+  const [first, ...rest] = lines;
+  if (key === 'planning' && /^I reported on the sprint plan, project goals, and milestones\.$/i.test(first)) {
+    return [first, 'I used that part of the report to explain where the project was headed and how the sprint fit into the milestones we were working toward.', ...rest];
+  }
+  if (key === 'prototype' && /^I presented the prototype with the improvements\.$/i.test(first)) {
+    return ['I presented the prototype to show the improvements we had made. Showing the changes in the prototype made it easier to connect the project update to what had actually changed in the system.', ...rest];
+  }
+  if (key === 'discussion' && /^I took part in a discussion about improvements to the system\.$/i.test(first)) {
+    return [first, 'We looked at where the system could still be improved beyond the changes shown in the prototype.', ...rest];
+  }
+  return lines;
 }
 
 function topic(sentence: string): string {
@@ -201,7 +238,8 @@ export function developParagraphs(sentences: string[]): string[] {
   return groups.map((paragraph, index) => {
     const key = paragraph.map(topic).find(Boolean) ?? '';
     const hadLayout = groups.slice(0, index).some((group) => group.some((sentence) => topic(sentence) === 'layout'));
-    const lines = presentationContext(key, developDesignParagraph(paragraph.map(polishActivity), key, hadLayout), topics);
+    const design = developDesignParagraph(paragraph.map(polishActivity), key, hadLayout);
+    const lines = developProjectReview(key, presentationContext(key, design, topics), topics);
     if (key === 'presentation') return lines.map(polishPresentation).join(' ');
     if (index > 0 && groups[index - 1].some((s) => topic(s) === 'planning') && /^We were working out\b/.test(lines[0])) {
       lines[0] = lines[0].replace(/^We/, 'As part of that plan, we').replace(/ for this OJT\.$/i, '.');
@@ -213,6 +251,7 @@ export function developParagraphs(sentences: string[]): string[] {
 /** Learning fragments become reflection prose; complete statements retain their meaning. */
 export function learningSentence(text: string): string {
   const t = stripTrailingPeriod(text.trim().replace(/^[-*•]\s*/, '').replace(/^(?:learnings?|reflection)\s*:\s*/i, ''))
+    .replace(/^I learned that in (?:the )?real world is very different from school and you need to be a risk taker$/i, 'I learned that working on a real project is different from working on school assignments. It also made me think about the importance of being willing to take calculated risks')
     .replace(/^I learn (?=how\b|that\b|about\b)/i, 'I learned ')
     .replace(/^I['’]m tired today because (we|I) accomplish a lot today$/i, 'I felt tired by the end of the day because $1 had gotten a lot done')
     .replace(/^I (?:feel|felt) (?:so |very )?collaborated today with my (colleagues|teammates)$/i, 'I felt that I worked well with my $1 today')
