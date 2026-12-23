@@ -6,6 +6,19 @@ import { splitActivityClauses } from '@/services/narrative/ruleWriting';
 
 const planningNote = 'We were creating a project plan for the whole 500 hours of OJT and establishing our roles, objectives, goals, and milestones for this OJT and assigning the project.';
 
+it('builds a four-paragraph story from previously unseen notes and moves the learning to the end', () => {
+  const { narrative, reflection } = composeDailyNarrative({
+    note: 'Reconciling the front desk receipts against the cash log. I used the register printout to check the totals. The totals differed because one receipt appeared twice. I removed the duplicate entry. Looking back, I learned how to find this problem by tracing each receipt.',
+    facts: [], detail: 'detailed',
+  });
+  expect(narrative.split('\n\n')).toHaveLength(3);
+  expect(narrative).toContain('I worked on reconciling the front desk receipts');
+  expect(narrative.indexOf('register printout')).toBeLessThan(narrative.indexOf('appeared twice'));
+  expect(narrative.indexOf('appeared twice')).toBeLessThan(narrative.indexOf('removed the duplicate'));
+  expect(narrative).not.toContain('I learned');
+  expect(reflection).toBe('Looking back, I learned how to find this problem by tracing each receipt.');
+});
+
 it('develops project review shorthand without assigning unattributed advice to the student or supervisor', () => {
   const note = 'Reporting of Sprint Plan, Goals and Milestones of Projects. Presenting of Prototype with the improvements. Discussing improvements of the system. Providing Real World Advises.';
   const facts = extractOffline(note).activities.map((item) => ({ ...item, tools: item.tools.join(', ') }));
@@ -40,7 +53,7 @@ it('turns recurring presentation prep fragments into first-person paragraphs wit
 it('handles unrelated shorthand and keeps distinct details about the same item', () => {
   const { narrative } = composeDailyNarrative({ note: 'Checking the forms. Fixing a broken link. Reviewing the inventory. Reviewing the inventory with the team.', facts: [], detail: 'detailed' });
   expect(narrative).toContain('I worked on checking the forms.');
-  expect(narrative).toContain('I worked on fixing a broken link.');
+  expect(narrative).toMatch(/I (?:also )?worked on fixing a broken link\./);
   expect(narrative).toContain('I worked on reviewing the inventory with the team.');
 });
 

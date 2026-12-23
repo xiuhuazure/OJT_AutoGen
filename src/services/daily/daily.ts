@@ -201,7 +201,6 @@ export class DailyService {
     if (!activities) throw new Error('Write a quick note first.');
     const input = this.repo.getSetting(`daily_writing_input:${date}`, { learnings: '', additionalContext: '' });
     const activityAndContext = [activities, input.additionalContext].filter(Boolean).join('\n\n');
-    const prefs = this.repo.writingPreferences();
     const neighbours = this.weekNeighbours(date);
     const otherOpenings = neighbours.map((l) => firstWords(this.narrativeOf(l))).filter(Boolean);
 
@@ -212,7 +211,7 @@ export class DailyService {
     const extraction = extractOffline(activityAndContext, carry ? { carryOver: { title: carry.title } } : {});
     const facts: ComposeFacts[] = extraction.activities.map((a) => ({ ...a, tools: a.tools.join(', ') }));
     const c = composeDailyNarrative({
-      note: activityAndContext, facts, detail: prefs.detail_level === 'concise' ? 'concise' : 'detailed', otherOpenings,
+      note: activityAndContext, facts, detail: 'detailed', otherOpenings,
       seed: this.info(date).dayNumber ?? 0, learnings: input.learnings,
     });
     let narrative = c.narrative;
@@ -243,6 +242,42 @@ export class DailyService {
       usedAI,
       aiError,
     };
+  }
+
+  /** Refresh generated drafts in place without replacing activities or removing the student's edits. */
+  refreshJournalDrafts(): { updated: number; protected: number } {
+    const result = { updated: 0, protected: 0 };
+    const now = nowIso();
+    this.db.tx(() => {
+      for (const log of this.repo.allDailyLogs()) {
+        if (!log.original_note.trim() || !log.narrative_draft.trim()) continue;
+        const generated = this.repo.narrativeVersions(log.id).find((version) => version.kind === 'generated');
+        const protectedDraft = log.state !== 'student_review' || log.edited_narrative || log.approved_narrative ||
+          this.repo.attendance(log.date)?.record_state === 'confirmed' ||
+          !generated || generated.narrative !== log.narrative_draft || generated.reflection !== log.reflection_draft;
+        if (protectedDraft) {
+          result.protected++;
+          continue;
+        }
+        const writing = this.repo.getSetting(`daily_writing_input:${log.date}`, { learnings: '', additionalContext: '' });
+        const note = [log.original_note, writing.additionalContext].filter(Boolean).join('\n\n');
+        const facts: ComposeFacts[] = this.repo.activities(log.id).map((activity) => ({ ...activity }));
+        const draft = composeDailyNarrative({
+          note, facts, learnings: writing.learnings, detail: 'detailed',
+        });
+        if (!draft.narrative || (draft.narrative === log.narrative_draft && draft.reflection === log.reflection_draft)) continue;
+        if (draft.reflection !== log.reflection_draft && log.reflection_draft && !draft.reflection) continue;
+        this.db.run(
+          "UPDATE daily_logs SET narrative_draft=?, reflection_draft=?, review_flags=?, generated_at=?, updated_at=?, draft_source='offline', ai_provider='', ai_model='' WHERE id=?",
+          [draft.narrative, draft.reflection, JSON.stringify(draft.flags), now, now, log.id],
+        );
+        this.repo.addNarrativeVersion(log.id, 'generated', draft.narrative, draft.reflection, 'offline');
+        this.repo.setSetting(`reflection_suggested:${log.date}`, false);
+        this.repo.audit('daily_draft_refreshed', 'daily_log', log.id, { date: log.date });
+        result.updated++;
+      }
+    });
+    return result;
   }
 
   private replaceActivities(logId: string, items: ActivityInput[]): void {
@@ -313,7 +348,7 @@ export class DailyService {
     if (action === 'restore') return { text: log.narrative_draft, note: 'Restored the last generated draft.' };
     const writing = this.repo.getSetting(`daily_writing_input:${date}`, { learnings: '', additionalContext: '' });
     const note = [log.original_note, writing.additionalContext].filter(Boolean).join('\n\n');
-    return rewriteOffline(action, current, { note, facts, detail: this.repo.writingPreferences().detail_level });
+    return rewriteOffline(action, current, { note, facts, detail: 'detailed' });
   }
 
   quality(date: ISODate): QualityFlag[] {

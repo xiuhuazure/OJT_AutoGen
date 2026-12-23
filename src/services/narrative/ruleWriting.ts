@@ -18,7 +18,7 @@ const TOPICS: Record<string, RegExp> = {
   troubleshooting: /\b(?:bug|error|issue|problem|fix(?:ed|ing)?)\b/i,
 };
 
-const PROGRESS_ACTION = /^(?:and\s+)?(polishing|finali[sz]ing|refining|revising|updating|checking|reviewing|testing|preparing|editing|organizing|drafting|building|fixing|documenting|improving|practicing)\s+(.+)$/i;
+const PROGRESS_ACTION = /^(?:and\s+)?(polishing|finali[sz]ing|refining|revising|updating|checking|reviewing|testing|preparing|editing|organi[sz]ing|drafting|building|fixing|documenting|improving|practi[cs]ing|creating|reconciling|designing|researching|writing|reading|comparing|encoding|recording|collecting|sorting|configuring|debugging|validating|analy[sz]ing|installing|cleaning|verifying|observing|assisting|entering|tracking|mapping|training|setting|formatting|uploading)\s+(.+)$/i;
 
 const REPORT_ACTIONS: Record<string, string> = {
   reporting: 'I reported on',
@@ -65,6 +65,33 @@ function developProjectReview(key: string, lines: string[], topics: Set<string>)
 
 function topic(sentence: string): string {
   return Object.entries(TOPICS).find(([, pattern]) => pattern.test(sentence))?.[0] ?? '';
+}
+
+/** Fill out a short body by splitting at recorded sentence boundaries. */
+function balanceGroups(groups: string[][], minimum: number): void {
+  while (groups.length < minimum) {
+    const splittable = groups
+      .map((sentences, index) => ({ sentences, index, words: wordCount(sentences.join(' ')) }))
+      .filter(({ sentences }) => sentences.length > 1)
+      .sort((a, b) => b.words - a.words)[0];
+    if (!splittable) break;
+    const { sentences, index, words } = splittable;
+    let split = 1;
+    let prefixWords = wordCount(sentences[0]);
+    while (split < sentences.length - 1 && prefixWords + wordCount(sentences[split]) / 2 < words / 2) {
+      prefixWords += wordCount(sentences[split++]);
+    }
+    groups.splice(index, 1, sentences.slice(0, split), sentences.slice(split));
+  }
+}
+
+function connectRecordedWork(lines: string[]): string {
+  return lines.map((line, index) => {
+    if (!index) return line;
+    const previous = /^((?:I|We) (?:worked on|reviewed|checked|tested|updated))\b/.exec(lines[index - 1]);
+    if (!previous || !line.startsWith(previous[1] + ' ')) return line;
+    return line.replace(/^(I|We) /, '$1 also ');
+  }).join(' ');
 }
 
 /** Combine unfinished work on the same item, without discarding details from longer notes. */
@@ -216,7 +243,7 @@ export function splitActivityClauses(sentence: string): string[] {
 }
 
 /** Group related facts, giving longer descriptions room to read as a story. */
-export function developParagraphs(sentences: string[]): string[] {
+export function developParagraphs(sentences: string[], minimum = 0): string[] {
   const groups: string[][] = [];
   const unique = combineRepeatedWork(uniqueCaseInsensitive(sentences.map(normalizeProgressNote)));
   const planned = meetingStory(unique) ?? planningStory(unique);
@@ -235,6 +262,7 @@ export function developParagraphs(sentences: string[]): string[] {
       last.push(sentence);
     }
   }
+  balanceGroups(groups, Math.min(3, minimum, unique.length));
   return groups.map((paragraph, index) => {
     const key = paragraph.map(topic).find(Boolean) ?? '';
     const hadLayout = groups.slice(0, index).some((group) => group.some((sentence) => topic(sentence) === 'layout'));
@@ -244,7 +272,7 @@ export function developParagraphs(sentences: string[]): string[] {
     if (index > 0 && groups[index - 1].some((s) => topic(s) === 'planning') && /^We were working out\b/.test(lines[0])) {
       lines[0] = lines[0].replace(/^We/, 'As part of that plan, we').replace(/ for this OJT\.$/i, '.');
     }
-    return lines.join(' ');
+    return connectRecordedWork(lines);
   });
 }
 
@@ -259,7 +287,7 @@ export function learningSentence(text: string): string {
     .replace(/\bstep for creating\b/gi, 'step in creating')
     .replace(/^(?:(I (?:learned|learnt|realized|realised) that)\s+)?that\s+/i, (_, opener) => opener ? `${opener} ` : '');
   if (!t) return '';
-  if (/^(I|We|My|Our)\b/i.test(t)) return ensurePeriod(t.replace(/^i\b/, 'I'));
+  if (/^(?:(?:Today|Looking back|By the end of the day),\s*)?(?:I|We|My|Our)\b/i.test(t)) return ensurePeriod(t.replace(/^i\b/, 'I'));
   if (/^(learned|learnt|realized|realised|understood|discovered)\b/i.test(t)) return ensurePeriod(`I ${decapitalize(t)}`);
   if (/^(?:a |the )?importance of\b/i.test(t)) return ensurePeriod(`I learned about ${decapitalize(t)}`);
   if (/\b(is|are|can|helps?|requires?|comes?|gives?)\b/i.test(t)) return ensurePeriod(`I learned that ${decapitalize(t, properNounSet(['Gantt']))}`);

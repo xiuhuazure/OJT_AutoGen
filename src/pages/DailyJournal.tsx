@@ -44,6 +44,7 @@ function DayEditor({ date, today, prepare }: { date: ISODate; today: ISODate; pr
   const confirmed = att?.record_state === 'confirmed' && (!log || log.state === 'confirmed' || log.state === 'included' || log.state === 'approved');
   const issues = s.daily.confirmIssues(date);
   const [busy, setBusy] = useState(false);
+  const [draftDirty, setDraftDirty] = useState(false);
   const [reopenOpen, setReopenOpen] = useState(false);
   const [aiNote, setAiNote] = useState<string | null>(null);
   const prepared = useRef(false);
@@ -76,6 +77,21 @@ function DayEditor({ date, today, prepare }: { date: ISODate; today: ISODate; pr
     setBusy(false);
   };
 
+  const refreshDrafts = async () => {
+    setBusy(true);
+    const result = await act(async () => {
+      const refreshed = s.daily.refreshJournalDrafts();
+      const saved = await s.db.flush();
+      if (!saved.lastWriteOk) throw new Error(saved.lastError || 'Could not save the refreshed journal drafts.');
+      return refreshed;
+    });
+    if (result) {
+      const kept = result.protected ? ` ${result.protected} edited or confirmed entries were left for individual review.` : '';
+      useApp.getState().toast(`Refreshed ${result.updated} journal draft(s).${kept}`, 'success');
+    }
+    setBusy(false);
+  };
+
   const next = s.daily.nextWorkday(date);
   return (
     <div>
@@ -100,7 +116,7 @@ function DayEditor({ date, today, prepare }: { date: ISODate; today: ISODate; pr
           {(!def || def.requiresJournal) && (
             <NotesCard date={date} locked={confirmed} busy={busy} onOrganize={() => organize(true)} onOrganizeOffline={() => organize(false)} hasDraft={!!log?.narrative_draft} />
           )}
-          {log && (log.narrative_draft || log.edited_narrative) && <NarrativeCard key={log.generated_at ?? log.id} date={date} locked={confirmed} aiNote={aiNote} />}
+          {log && (log.narrative_draft || log.edited_narrative) && <NarrativeCard key={log.generated_at ?? log.id} date={date} locked={confirmed} aiNote={aiNote} onDirtyChange={setDraftDirty} />}
           {log && acts.length > 0 && <ActivitiesCard date={date} acts={acts} locked={confirmed} />}
         </div>
 
@@ -124,6 +140,11 @@ function DayEditor({ date, today, prepare }: { date: ISODate; today: ISODate; pr
             {confirmed && next && <button className="linkbtn mt" style={{ display: 'block' }} onClick={() => setQuery({ date: next })}>Next workday: {formatWithWeekday(next)} →</button>}
           </Card>
           <EvidenceCard date={date} acts={acts} />
+          <Card title="Refresh journal drafts">
+            <p className="small muted">Apply the current writer to unedited drafts across your journal. Saved edits and confirmed entries stay available for individual review.</p>
+            <button className="btn small" disabled={busy || draftDirty} onClick={refreshDrafts}>Refresh unedited drafts</button>
+            {draftDirty && <p className="tiny">Save your changes to this draft before refreshing.</p>}
+          </Card>
           {info.weekNumber && (
             <Card title={`Week ${info.weekNumber}`}>
               <p className="small muted" style={{ marginTop: 0 }}>Weekly documents are generated from confirmed days only.</p>
@@ -256,7 +277,7 @@ function NotesCard({ date, locked, busy, onOrganize, onOrganizeOffline, hasDraft
 }
 
 // ------------------------------------------------------------------ narrative
-function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolean; aiNote: string | null }) {
+function NarrativeCard({ date, locked, aiNote, onDirtyChange }: { date: ISODate; locked: boolean; aiNote: string | null; onDirtyChange: (dirty: boolean) => void }) {
   const s = useServices();
   const log = s.repo.dailyLog(date)!;
   const [text, setText] = useState(log.approved_narrative && locked ? log.approved_narrative : log.edited_narrative || log.narrative_draft);
@@ -265,6 +286,10 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
   const flags = s.daily.quality(date);
   const suggestedReflection = s.repo.getSetting(`reflection_suggested:${date}`, false);
   const saved = text === (log.edited_narrative || log.narrative_draft) && refl === log.reflection_draft && !suggestedReflection;
+  useEffect(() => {
+    onDirtyChange(!locked && !saved);
+    return () => onDirtyChange(false);
+  }, [locked, saved, onDirtyChange]);
   const save = () => act(async () => { s.daily.editNarrative(date, text, refl); const persisted = await s.db.flush(); if (!persisted.lastWriteOk) throw new Error(persisted.lastError || 'Could not save the narrative.'); }, 'Narrative saved.');
   const rewrite = (a: RewriteAction) => {
     if (!saved) s.daily.editNarrative(date, text, refl);
@@ -277,7 +302,7 @@ function NarrativeCard({ date, locked, aiNote }: { date: ISODate; locked: boolea
     <Card title="Journal narrative" right={<><Pill tone={log.draft_source === 'ai' ? 'amber' : ''}>{log.draft_source === 'ai' ? 'Earlier draft' : 'Local draft'}</Pill><span className="tiny">{words} words</span></>}>
       {aiNote && <Notice tone="amber">{aiNote}</Notice>}
       {suggestedReflection && <Notice>The closing reflection is suggested from the activities you entered. Review it, then use Save narrative to accept it or save your changes.</Notice>}
-      <p className="small">The writing standard is a natural first-person student story: 3–4 paragraphs, around 250–400 words when your notes support it, with the reflection last. Sparse notes stay shorter instead of being padded. You can edit the generated draft below.</p>
+      <p className="small">The writer aims for 3–4 first-person paragraphs when your notes have enough detail. Add the steps you took, the result, and what you learned. Your reflection appears last.</p>
       <RichNarrative value={text} onChange={setText} disabled={locked} label="Journal narrative" />
       {!locked && (
         <div className="row" style={{ marginTop: 6 }}>

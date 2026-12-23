@@ -48,7 +48,7 @@ export interface ComposeResult {
 
 const PROBLEM_RE = /\b(problem|issue|error|bug|difficult\w*|challeng\w*|struggl\w*|encounter\w*|fail\w*|couldn['’]?t|could not|did not work|didn['’]?t work|not working|broken|stuck)\b/i;
 const SOLUTION_RE = /\b(resolv\w*|solv\w*|workaround|managed to|to address|to fix|after (review|check|ask|read|consult|research|debug|test)\w*)\b/i;
-const LEARN_RE = /^(?:Today,\s*)?(?:I|we)\s+(?:(?:also|finally)\s+)?(?:learned|learnt|understood|realized|realised|discovered|became familiar|gained (?:an )?understanding)\b/i;
+const LEARN_RE = /^(?:(?:Today|Looking back|By the end of the day),\s*)?(?:I|we)\s+(?:(?:also|finally)\s+)?(?:learned|learnt|understood|realized|realised|discovered|became familiar|gained (?:an )?understanding)\b/i;
 const TOOLS_ONLY_RE = /^(?:today,?\s*)?(?:i\s+)?(?:used|was using|utilized|made use of)\b/i;
 
 const CASUAL_FIXES: Array<[RegExp, string]> = [
@@ -67,6 +67,11 @@ const CASUAL_FIXES: Array<[RegExp, string]> = [
 
 export function normalizeSentence(s: string, pn = properNounSet()): string {
   let t = s.trim();
+  // Labeled quick notes supply their own reason, result or follow-up.
+  t = t.replace(/^(?:task|activity|what i did)\s*:\s*/i, '')
+    .replace(/^(?:purpose|reason)\s*:\s*to\s+/i, 'My aim was to ')
+    .replace(/^(?:result|outcome)\s*:\s*(?=(?:I|we|my|our)\b)/i, '')
+    .replace(/^next step\s*:\s*to\s+/i, 'My next step is to ');
   const welcome = /^(?:OJT\s+)?(?:(Zoom|Google Meet|Teams|online)\s+)?orientation\s+and\s+welcoming\s+to\s+(.+?)\s+and\s+owner\s+introduction[.!]?$/i.exec(t);
   if (welcome) return `I joined the OJT orientation${welcome[1] ? ` ${welcome[1].toLowerCase() === 'online' ? 'online' : `on ${welcome[1]}`}` : ''}, where I was welcomed to ${welcome[2]} and introduced to the owner.`;
   t = t.replace(/^talk(?:ed)?\s+about\s+/i, 'I discussed ')
@@ -144,13 +149,13 @@ export function composeDailyNarrative(input: ComposeInput): ComposeResult {
   // first paragraph; from the first problem onward they form the second paragraph.
   let inChallenge = false;
   for (const s of sentences) {
-    if (LEARN_RE.test(s) && !PROBLEM_RE.test(s)) learning.push(s);
+    if (LEARN_RE.test(s)) learning.push(s);
     else if (PROBLEM_RE.test(s) && !inChallenge) {
       inChallenge = true;
       challenge.push(s);
     } else if (inChallenge) challenge.push(s);
     else if (SOLUTION_RE.test(s) && !actions.length) challenge.push(s);
-    else if (TOOLS_ONLY_RE.test(s)) toolSentences.push(s);
+    else if (input.detail !== 'detailed' && TOOLS_ONLY_RE.test(s)) toolSentences.push(s);
     else actions.push(s);
   }
 
@@ -203,7 +208,8 @@ export function composeDailyNarrative(input: ComposeInput): ComposeResult {
     if (!input.keepReactionInBody) {
       while (body.length > 1 && isPersonalReaction(body[body.length - 1])) reactions.unshift(body.pop()!);
     }
-    paragraphs.push(...developParagraphs(body));
+    const willReflect = reactions.length || learning.length || input.learnings?.trim() || input.facts.some((fact) => fact.learning.trim());
+    paragraphs.push(...developParagraphs(body, willReflect && body.length < 4 ? 2 : 3));
   } else if (shortDay) {
     paragraphs.push([...p1, ...p2, ...(input.detail === 'concise' ? [] : learning)].join(' '));
   } else {
@@ -231,7 +237,7 @@ export function composeDailyNarrative(input: ComposeInput): ComposeResult {
   }
 
   const narrative = paragraphs.map((p) => p.replace(/\s{2,}/g, ' ').trim()).filter(Boolean).join('\n\n');
-  if (wordCount(narrative) < 25) flags.push('This entry is short. You may add more detail from your day if available.');
+  if (wordCount(narrative) < 60) flags.push('For a fuller story, add what you did, how you did it, and what happened or what was still in progress.');
   for (const f of input.facts) {
     if (!f.problem && !f.no_problem_confirmed) {
       flags.push('Confirm whether any problem was encountered. If none, tick "No problem encountered" so N/A can be used.');

@@ -13,7 +13,7 @@ import { nowIso } from '@/services/db/sqlite';
 import { imageSize } from '@/services/documents/render/image';
 import type { ReminderSetting } from '@/services/reminders/engine';
 import type { EmailSettings } from '@/services/reminders/scheduler';
-import type { DocumentFormatSettings, EvidenceCadenceSettings, QuietHours, WritingPreferences } from '@/types/domain';
+import type { DocumentFormatSettings, EvidenceCadenceSettings, QuietHours } from '@/types/domain';
 import { PlacementFields, ProfileFields, ScheduleFields, placementDraft, profileDraft, saveSchedule, scheduleDraft } from '@/components/forms';
 import { Card, Field, FileButton, Notice, PageHead, Pill, Switch, Tabs, useAsync, Modal } from '@/components/ui';
 
@@ -73,7 +73,6 @@ function ScheduleTab() {
 function DocumentsTab() {
   const s = useServices();
   const [f, setF] = useState<DocumentFormatSettings>(s.repo.documentFormat());
-  const [w, setW] = useState<WritingPreferences>(s.repo.writingPreferences());
   const uploadAsset = (kind: 'logo' | 'font', key: string, name: string, bytes: Uint8Array) => act(async () => {
     if (kind === 'logo' && !imageSize(bytes)) throw new Error('Choose a valid PNG or JPEG logo.');
     if (kind === 'font' && !(bytes.length > 12 && ((bytes[0] === 0 && bytes[1] === 1) || String.fromCharCode(...bytes.slice(0, 4)) === 'OTTO' || String.fromCharCode(...bytes.slice(0, 4)) === 'true'))) throw new Error('Choose a valid TTF or OTF font file.');
@@ -103,10 +102,8 @@ function DocumentsTab() {
         <p className="small">Word and the editor use Tahoma directly. Downloaded PDFs need embedded font files: upload the four Tahoma styles you are allowed to use. Until all four are supplied, PDF uses Helvetica; Word keeps Tahoma. Uploads stay in your own workspace.</p>
         <div className="stack">{(['normal', 'bold', 'italics', 'bolditalics'] as const).map((style) => <div className="row" key={style}><FileButton label={`Tahoma ${style === 'normal' ? 'regular' : style}`} accept=".ttf,.otf" onFile={(name, bytes) => uploadAsset('font', style, name, bytes)} />{f.tahomaFontIds?.[style] && <Pill tone="green">Uploaded</Pill>}</div>)}</div>
       </Card>
-      <Card title="Writing preferences">
-        <Field label="Narrative detail"><select value={w.detail_level} onChange={(e) => setW({ ...w, detail_level: e.target.value as WritingPreferences['detail_level'] })}><option value="concise">Concise</option><option value="standard">Standard</option><option value="detailed">Detailed</option></select></Field>
-        <div className="tiny">The journal standard is a natural first-person student voice, 3–4 paragraphs and 250–400 words when supported by the notes. The built-in writer uses local grammar, topic and transition rules. Short notes produce shorter reports rather than invented activities.</div>
-        <button className="btn primary mt" onClick={() => act(() => s.repo.saveWritingPreferences(w), 'Writing preferences saved.')}>Save</button>
+      <Card title="Journal writing">
+        <p className="small">Daily drafts use first-person paragraphs and put your reflection last. Add steps, decisions, or results to your notes for a fuller draft.</p>
       </Card>
     </div>
   );

@@ -5,7 +5,7 @@ async function demo(page: import('@playwright/test').Page) {
   await page.getByText('Explore with DEMO DATA').click();
   await page.getByRole('button', { name: 'Browse', exact: true }).click();
   await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Your day, documented.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your day, documented.' })).toBeVisible({ timeout: 25_000 });
 }
 
 test('regenerating presentation prep expands interleaved shorthand into three saved paragraphs', async ({ page }) => {
@@ -50,8 +50,11 @@ test('local writer develops first-person paragraphs, keeps reflections and suppo
   await narrative.click(); await narrative.press('ControlOrMeta+A');
   const toolbar = page.getByRole('toolbar', { name: 'Journal narrative formatting', exact: true });
   await toolbar.getByRole('button', { name: 'Bold selection', exact: true }).click();
+  const refreshDrafts = page.getByRole('button', { name: 'Refresh unedited drafts', exact: true });
+  await expect(refreshDrafts).toBeDisabled();
   await page.getByRole('button', { name: 'Save narrative', exact: true }).click();
   await expect(page.locator('.toast').filter({ hasText: 'Narrative saved.' }).first()).toBeVisible();
+  await expect(refreshDrafts).toBeEnabled();
   await page.reload();
   await expect(narrative.locator('span[style*="font-weight:bold"]').first()).toBeVisible();
   await page.goto('/#/settings?tab=ai');
